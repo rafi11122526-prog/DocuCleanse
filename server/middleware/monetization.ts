@@ -54,7 +54,7 @@ export function resolveAuthoritativeQuota(req: Request): {
     quota = resetAccountToFreeForTesting(userId);
   }
 
-  const isVerifiedPro = quota.plan === 'pro' && verifiedToken;
+  const isVerifiedPro = verifiedToken && (quota.plan === 'pro' || quota.tokenBalance > 0);
   return { userId, quota, isVerifiedPro };
 }
 
@@ -96,7 +96,8 @@ export function enforceRowLimit(
   rowCount: number,
   isVerifiedPro = false
 ): { allowed: true } | { allowed: false; status: number; payload: Record<string, unknown> } {
-  const hasVerifiedProAccess = isVerifiedPro && quota.plan === 'pro';
+  const hasVerifiedProAccess =
+    isVerifiedPro && (quota.plan === 'pro' || quota.tokenBalance > 0);
   if (!hasVerifiedProAccess && rowCount > FREE_MAX_ROWS_PER_FILE) {
     return {
       allowed: false,

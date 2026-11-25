@@ -159,13 +159,22 @@ function extractExcelCellText(cell: XLSX.CellObject | undefined): {
     return { text: display, isFormulaError: true, errorToken: token.toUpperCase() };
   }
 
-  // Case 2: Formula string itself is an error literal (e.g., openpyxl wrote "=#REF!", "=#DIV/0!", "=#VALUE!")
+  // Case 2: Formula string itself is an error literal (e.g., openpyxl wrote "=#REF!", "=#DIV/0!", "=#VALUE!", "=#N/A")
   if (rawFormula && FORMULA_ERROR_REGEX.test(rawFormula)) {
     const normalizedToken = rawFormula.replace(/^=/, '').toUpperCase();
     return {
       text: `=${normalizedToken}`,
       isFormulaError: true,
       errorToken: normalizedToken,
+    };
+  }
+
+  // Case 2b: Explicit literal division-by-zero formula without cached error value (e.g. "=100/0")
+  if (rawFormula && /\/\s*0(?:\.0+)?(?:\s*$|\s*[)+-])/.test(rawFormula) && (cell.v === undefined || cell.v === null || cell.v === '')) {
+    return {
+      text: '=#DIV/0!',
+      isFormulaError: true,
+      errorToken: '#DIV/0!',
     };
   }
 

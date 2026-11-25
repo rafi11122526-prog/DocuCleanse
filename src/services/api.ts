@@ -234,11 +234,16 @@ function syncMockQuotaFlags(): QuotaSnapshot {
     q.tokenBalance = 0;
   }
   q.freeRowLimit = 50;
-  const isVerifiedPro = q.plan === 'pro' && verified;
+  const isVerifiedPaid = verified && (q.plan === 'pro' || q.tokenBalance > 0);
   const freeRem = Math.max(0, q.freeCleansLimit - q.freeCleansUsedThisMonth);
-  q.remainingCleans = isVerifiedPro ? 'unlimited' : freeRem;
-  q.canProcessNewFile = isVerifiedPro || q.freeCleansUsedThisMonth < q.freeCleansLimit;
-  q.canExportProFormats = isVerifiedPro;
+  q.remainingCleans =
+    verified && q.plan === 'pro'
+      ? 'unlimited'
+      : verified && q.tokenBalance > 0
+      ? freeRem + q.tokenBalance
+      : freeRem;
+  q.canProcessNewFile = isVerifiedPaid || q.freeCleansUsedThisMonth < q.freeCleansLimit;
+  q.canExportProFormats = isVerifiedPaid;
   return { ...q };
 }
 
@@ -649,7 +654,8 @@ async function runFallbackClean(file: File): Promise<{ job: CleanJob; quota: Quo
     rawHeaders = matrix[headerIdx].map((h, i) => (h.trim() ? h.trim() : `Column_${i + 1}`));
     const dataRows = matrix.slice(headerIdx + 1);
 
-    const isVerifiedPro = quota.plan === 'pro' && hasVerifiedPaddleSubscription();
+    const isVerifiedPro =
+      hasVerifiedPaddleSubscription() && (quota.plan === 'pro' || quota.tokenBalance > 0);
     if (!isVerifiedPro && dataRows.length > quota.freeRowLimit) {
       throw new ApiBusinessError(402, {
         error: 'ROW_LIMIT_EXCEEDED',
@@ -1099,6 +1105,8 @@ async function runFallbackClean(file: File): Promise<{ job: CleanJob; quota: Quo
     detectedCurrencies: Array.from(detectedCurrenciesSet),
     leakageRecoveredValue: Number(leakageRecoveredValue.toFixed(2)),
     reconciliationConfidenceScore,
+    processingEngine: 'deterministic',
+    processingEngineLabel: 'Processed via High-Speed Deterministic Engine (Zero Latency)',
   };
 
   const job: CleanJob = {
@@ -1236,7 +1244,20 @@ export async function cleanUploadedFile(
       quota: enforceVerifiedSubscriptionOnQuota(data.quota),
     };
   } catch (err) {
-    if (shouldUseMockFallback(err)) {
+    if (err instanceof ApiBusinessError && (err.status === 402 || err.status === 400)) {
+      throw err;
+    }
+    const errText = err instanceof Error ? err.message.toUpperCase() : '';
+    const isModelUnavailable =
+      (err instanceof ApiBusinessError &&
+        (err.status === 503 || err.status === 429 || err.status >= 500)) ||
+      errText.includes('503') ||
+      errText.includes('429') ||
+      errText.includes('UNAVAILABLE') ||
+      errText.includes('HIGH DEMAND') ||
+      errText.includes('TIMEOUT');
+
+    if (shouldUseMockFallback(err) || isModelUnavailable) {
       return runFallbackClean(file);
     }
     throw err;
@@ -1297,7 +1318,8 @@ export async function downloadExportFile(
 
     // Fallback export generation — strictly block XLSX, PDF, and Pre-Audit Certificate for Free users
     const quota = syncMockQuotaFlags();
-    const isVerifiedPro = quota.plan === 'pro' && hasVerifiedPaddleSubscription();
+    const isVerifiedPro =
+      hasVerifiedPaddleSubscription() && (quota.plan === 'pro' || quota.tokenBalance > 0);
     if ((format === 'xlsx' || format === 'pdf' || format === 'certificate') && !isVerifiedPro) {
       throw new ApiBusinessError(402, {
         error: 'PRO_EXPORT_LOCKED',

@@ -1,6 +1,6 @@
 {
   "name": "DocuCleanse",
-  "description": "Automated financial document, receipt, and spreadsheet normalization platform for freelancers, agencies, and accounting teams.",
+  "description": "Repair broken #REF! and #DIV/0! formulas, standardize messy dates to ISO-8601, and isolate multi-currency transactions into executive dashboards in 5 seconds. Ephemeral in-memory security.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

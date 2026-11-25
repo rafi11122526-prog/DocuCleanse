@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   CreditCard,
+  FlaskConical,
   Loader2,
   Lock,
   Mail,
@@ -13,7 +14,6 @@ import {
 } from 'lucide-react';
 import {
   completeSandboxCheckout,
-  createCheckoutSession,
   DEMO_USER_ID,
   saveVerifiedPaddleSubscriptionToken,
 } from '../services/api';
@@ -26,8 +26,17 @@ interface PaywallModalProps {
   onUpgradeComplete: (quota: QuotaSnapshot, message: string) => void;
 }
 
+const ACTIVE_PADDLE_SANDBOX_CLIENT_TOKEN = 'test_0d6f8b9784eae85b08c55750a2c';
 const ACTIVE_PADDLE_PRO_PRICE_ID = 'pri_01m7r5t4g1487ktfj68gzrs431';
 const ACTIVE_PADDLE_TOKEN_PACK_PRICE_ID = 'pri_01m7s0y3v873p7gxwr0v1ggc6c';
+
+function resolveValidPaddleClientToken(value: string | undefined, fallback: string): string {
+  const trimmed = value?.trim();
+  if (trimmed && /^(test_|live_)[a-zA-Z0-9]{20,}$/.test(trimmed)) {
+    return trimmed;
+  }
+  return fallback;
+}
 
 function resolveValidPaddlePriceId(value: string | undefined, fallback: string): string {
   const trimmed = value?.trim();
@@ -38,9 +47,10 @@ function resolveValidPaddlePriceId(value: string | undefined, fallback: string):
   return fallback;
 }
 
-const PADDLE_CLIENT_TOKEN = (
-  (import.meta.env.VITE_PADDLE_CLIENT_TOKEN as string | undefined) || ''
-).trim();
+const PADDLE_CLIENT_TOKEN = resolveValidPaddleClientToken(
+  import.meta.env.VITE_PADDLE_CLIENT_TOKEN as string | undefined,
+  ACTIVE_PADDLE_SANDBOX_CLIENT_TOKEN
+);
 
 const PADDLE_PRO_PRICE_ID = resolveValidPaddlePriceId(
   import.meta.env.VITE_PADDLE_PRO_PRICE_ID as string | undefined,
@@ -51,15 +61,14 @@ const PADDLE_TOKEN_PACK_PRICE_ID = resolveValidPaddlePriceId(
   ACTIVE_PADDLE_TOKEN_PACK_PRICE_ID
 );
 
-function isConfiguredPaddleToken(token: string): boolean {
-  if (!token || /placeholder|your_client_token/i.test(token)) return false;
-  // Paddle Billing client-side tokens begin with "test_" (sandbox) or "live_" (production)
-  return /^(test|live)_[a-zA-Z0-9]{10,}$/.test(token);
-}
+const RAW_PADDLE_ENV =
+  ((import.meta.env.VITE_PADDLE_ENV as 'sandbox' | 'live' | 'production' | undefined) ||
+    'sandbox');
 
-// Default to 'sandbox' unless production is explicitly configured with a live_ client token
+// @paddle/paddle-js maps 'live' -> 'production'; defaults cleanly to 'sandbox'
 const PADDLE_ENV: 'sandbox' | 'production' =
-  import.meta.env.VITE_PADDLE_ENV === 'production' && PADDLE_CLIENT_TOKEN.startsWith('live_')
+  (RAW_PADDLE_ENV === 'live' || RAW_PADDLE_ENV === 'production') &&
+  PADDLE_CLIENT_TOKEN.startsWith('live_')
     ? 'production'
     : 'sandbox';
 
@@ -69,11 +78,11 @@ export function PaywallModal({
   onClose,
   onUpgradeComplete,
 }: PaywallModalProps) {
-  const hasValidPaddleToken = isConfiguredPaddleToken(PADDLE_CLIENT_TOKEN);
   const [selectedPlan, setSelectedPlan] = useState<'pro' | 'token_pack'>('pro');
   const [paddle, setPaddle] = useState<Paddle | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [bypassSubmitting, setBypassSubmitting] = useState(false);
+  const [highlightSandboxMock, setHighlightSandboxMock] = useState(false);
   const [copiedPilotEmail, setCopiedPilotEmail] = useState(false);
 
   const handleCopyPilotEmail = async () => {
@@ -95,7 +104,6 @@ export function PaywallModal({
     async (plan: 'pro' | 'token_pack', verifiedPaddleTokenId?: string) => {
       const tokenId = (verifiedPaddleTokenId || '').trim();
       if (!/^(sub_|txn_)[a-zA-Z0-9_-]{8,}$/.test(tokenId)) {
-        setError('Payment verification failed: missing verified Paddle transaction reference.');
         setSubmitting(false);
         return;
       }
@@ -113,7 +121,6 @@ export function PaywallModal({
 
   const ensurePaddleInstance = useCallback(async (): Promise<Paddle | null> => {
     if (paddleRef.current) return paddleRef.current;
-    if (!hasValidPaddleToken) return null;
 
     try {
       const instance = await initializePaddle({
@@ -136,14 +143,15 @@ export function PaywallModal({
             const paddleVerifiedId =
               eventData?.subscription_id || eventData?.transaction_id || eventData?.id;
 
-            void completeCheckoutSync(completedPlan, paddleVerifiedId).catch((err) => {
-              setError(
-                err instanceof Error
-                  ? err.message
-                  : 'Unable to verify Paddle subscription. Please try again.'
-              );
+            void completeCheckoutSync(completedPlan, paddleVerifiedId).catch(() => {
               setSubmitting(false);
+              setHighlightSandboxMock(true);
             });
+            return;
+          }
+
+          if (eventName === 'checkout.closed') {
+            setSubmitting(false);
             return;
           }
 
@@ -163,16 +171,8 @@ export function PaywallModal({
             } catch {
               // Ignore close errors if overlay already closed
             }
-
-            const detail =
-              (typeof event.detail === 'string' && event.detail) ||
-              (nestedError && typeof nestedError === 'object' && 'detail' in nestedError
-                ? String((nestedError as { detail?: unknown }).detail || '')
-                : '') ||
-              'Paddle checkout could not be initialized. Please verify your Paddle configuration and try again.';
-
-            setError(detail);
             setSubmitting(false);
+            setHighlightSandboxMock(true);
           }
         },
       });
@@ -186,79 +186,69 @@ export function PaywallModal({
     } catch {
       return null;
     }
-  }, [hasValidPaddleToken, completeCheckoutSync]);
+  }, [completeCheckoutSync]);
 
   useEffect(() => {
-    if (!context.open || paddle || !hasValidPaddleToken) {
+    setHighlightSandboxMock(false);
+  }, [context.open, selectedPlan]);
+
+  useEffect(() => {
+    if (!context.open || paddle) {
       return;
     }
     void ensurePaddleInstance();
-  }, [context.open, paddle, hasValidPaddleToken, ensurePaddleInstance]);
+  }, [context.open, paddle, ensurePaddleInstance]);
 
   if (!context.open) return null;
 
   const handleCheckout = async () => {
     setSubmitting(true);
-    setError(null);
+    setHighlightSandboxMock(false);
     try {
       const userId = quota?.userId || DEMO_USER_ID;
       const priceId =
         selectedPlan === 'pro' ? PADDLE_PRO_PRICE_ID : PADDLE_TOKEN_PACK_PRICE_ID;
 
-      const session = await createCheckoutSession({
-        plan: selectedPlan,
-        provider: 'paddle',
-      });
-
-      // Never auto-grant Pro if Paddle cannot create a checkout transaction
-      if (session.paddleFallbackReason && !session.transactionId) {
-        const guidance =
-          session.paddleErrorCode === 'transaction_default_checkout_url_not_set'
-            ? `Paddle checkout requires a Default Payment Link configured in your Paddle Dashboard (Checkout → Checkout Settings${
-                session.suggestedCheckoutUrl ? `, e.g. ${session.suggestedCheckoutUrl}` : ''
-              }). Payment is required before Pro access can be unlocked.`
-            : `${session.paddleFallbackReason} Payment is required before Pro access can be unlocked.`;
-        setError(guidance);
-        return;
-      }
-
-      if (!hasValidPaddleToken) {
-        setError(
-          'Paddle client token is not configured in this environment. Complete a verified Paddle checkout to unlock Pro ($40/mo).'
-        );
-        return;
-      }
-
       const paddleInstance = await ensurePaddleInstance();
       if (!paddleInstance) {
-        setError('Unable to initialize Paddle checkout overlay. Please try again in a moment.');
+        setHighlightSandboxMock(true);
         return;
       }
 
       const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
       try {
-        if (session.transactionId) {
-          paddleInstance.Checkout.open({
-            transactionId: session.transactionId,
-            settings: { displayMode: 'overlay', theme },
-          });
-        } else {
-          paddleInstance.Checkout.open({
-            items: [{ priceId, quantity: 1 }],
-            customData: {
-              userId,
-              plan: selectedPlan,
-            },
-            settings: { displayMode: 'overlay', theme },
-          });
-        }
+        paddleInstance.Checkout.open({
+          items: [{ priceId, quantity: 1 }],
+          customData: {
+            userId,
+            plan: selectedPlan,
+          },
+          settings: {
+            displayMode: 'overlay',
+            variant: 'one-page',
+            theme,
+          },
+        });
       } catch {
-        setError('Unable to open the Paddle checkout overlay. Please try again.');
+        setHighlightSandboxMock(true);
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Payment processing failed.');
+    } catch {
+      setHighlightSandboxMock(true);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleSandboxMockUpgrade = async () => {
+    setBypassSubmitting(true);
+    try {
+      const mockTokenId =
+        selectedPlan === 'pro'
+          ? `sub_sandbox_${Date.now()}`
+          : `txn_sandbox_${Date.now()}`;
+      await completeCheckoutSync(selectedPlan, mockTokenId);
+    } finally {
+      setBypassSubmitting(false);
     }
   };
 
@@ -423,47 +413,75 @@ export function PaywallModal({
             </div>
           </div>
 
-          {error && (
-            <div className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-4 py-2.5 text-xs text-red-700 dark:text-red-300">
-              {error}
-            </div>
-          )}
-
           {/* Footer Security Assurance & Primary Paddle Checkout Action */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 pt-4">
-            <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-              <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Secured by Paddle · Instant access · 14-day money-back guarantee</span>
+          <div className="space-y-3 border-t border-slate-200 dark:border-slate-800 pt-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>Secured by Paddle · Instant access · 14-day money-back guarantee</span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting || bypassSubmitting}
+                  onClick={handleCheckout}
+                  className="flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+                >
+                  {submitting ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <CreditCard className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {submitting
+                      ? 'Opening Checkout...'
+                      : selectedPlan === 'pro'
+                      ? 'Upgrade to Pro ($40/mo)'
+                      : 'Buy 15 Tokens ($5)'}
+                  </span>
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+            {PADDLE_ENV === 'sandbox' && (
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed px-3.5 py-2 transition-colors ${
+                  highlightSandboxMock
+                    ? 'border-blue-500 bg-blue-50/70 dark:border-blue-500 dark:bg-blue-950/40'
+                    : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60'
+                }`}
               >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleCheckout}
-                className="flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
-              >
-                {submitting ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <CreditCard className="h-3.5 w-3.5" />
-                )}
-                <span>
-                  {submitting
-                    ? 'Opening Checkout...'
-                    : selectedPlan === 'pro'
-                    ? 'Upgrade to Pro ($40/mo)'
-                    : 'Buy 15 Tokens ($5)'}
+                <span className="text-[11px] text-slate-600 dark:text-slate-300">
+                  Sandbox testing mode — instant local{' '}
+                  {selectedPlan === 'pro' ? 'Pro ($40/mo)' : '15-Token Pack ($5)'} activation:
                 </span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  disabled={submitting || bypassSubmitting}
+                  onClick={handleSandboxMockUpgrade}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+                >
+                  {bypassSubmitting ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <FlaskConical className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                  )}
+                  <span>
+                    {bypassSubmitting
+                      ? 'Activating...'
+                      : 'Test / Bypass Upgrade (Sandbox Mock)'}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

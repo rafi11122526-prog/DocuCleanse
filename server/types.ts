@@ -48,6 +48,8 @@ export interface AuditMetadata {
   detectedCurrencies: string[];
   leakageRecoveredValue: number;
   reconciliationConfidenceScore: number;
+  processingEngine?: 'gemini' | 'deterministic';
+  processingEngineLabel?: string;
 }
 
 export interface CleanJobRecord {

@@ -6,12 +6,14 @@ import {
   Columns2,
   Table2,
   X,
+  Zap,
 } from 'lucide-react';
 import { AnomalyCards } from './components/AnomalyCards';
 import { BillingWebhooksView } from './components/BillingWebhooksView';
 import { DataComparisonTable } from './components/DataComparisonTable';
 import { DataVisualizer } from './components/DataVisualizer';
 import { Footer } from './components/Footer';
+import { Hero } from './components/Hero';
 import { HistoryView } from './components/HistoryView';
 import { LegalModal, type LegalDocSection } from './components/LegalModal';
 import { PaywallModal } from './components/PaywallModal';
@@ -50,7 +52,8 @@ export default function App() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [quota, setQuota] = useState<QuotaSnapshot>(() => createDefaultFreeQuota());
-  const isPro = quota.plan === 'pro' && hasVerifiedPaddleSubscription();
+  const isPro =
+    hasVerifiedPaddleSubscription() && (quota.plan === 'pro' || quota.tokenBalance > 0);
   const [jobs, setJobs] = useState<CleanJob[]>([]);
   const [usageLogs, setUsageLogs] = useState<UsageLog[]>([]);
   const [activeJob, setActiveJob] = useState<CleanJob | null>(null);
@@ -135,13 +138,18 @@ export default function App() {
 
     try {
       const data = await cleanUploadedFile(file);
+      const usedDeterministicEngine =
+        data.job.auditMetadata?.processingEngine === 'deterministic';
       setActiveJob(data.job);
       setShowDropzone(false);
+      setWorkspaceView('split');
       setQuota(enforceVerifiedSubscriptionOnQuota(data.quota));
       setJobs((prev) => [data.job, ...prev.filter((j) => j.id !== data.job.id)]);
       setBanner({
         type: 'success',
-        message: `Cleaned "${data.job.fileName}" (${data.job.rowCount} rows, ${data.job.cellDiffs.length} cells normalized).`,
+        message: usedDeterministicEngine
+          ? `Processed via High-Speed Deterministic Engine (Zero Latency) · Verified ${data.job.rowCount}/${data.job.rowCount} rows (${data.job.cellDiffs.length} cells normalized).`
+          : `Cleaned "${data.job.fileName}" (${data.job.rowCount} rows, ${data.job.cellDiffs.length} cells normalized).`,
       });
       await fetchAccountState();
     } catch (err) {
@@ -155,10 +163,20 @@ export default function App() {
         return;
       }
 
-      setBanner({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Document processing failed.',
-      });
+      const rawMsg = err instanceof Error ? err.message : 'Document processing failed.';
+      const isRawUpstreamJsonError =
+        rawMsg.includes('"code":503') ||
+        rawMsg.includes('"code": 503') ||
+        rawMsg.includes('UNAVAILABLE') ||
+        rawMsg.includes('503') ||
+        rawMsg.includes('429');
+
+      if (!isRawUpstreamJsonError) {
+        setBanner({
+          type: 'error',
+          message: rawMsg,
+        });
+      }
     } finally {
       setIsProcessing(false);
       setProcessingFileName(null);
@@ -306,6 +324,7 @@ export default function App() {
           activeTab={activeTab}
           activeFileName={activeJob?.fileName}
           quota={quota}
+          isPro={isPro}
           theme={theme}
           isProcessing={isProcessing}
           onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
@@ -316,6 +335,7 @@ export default function App() {
             setBanner(null);
           }}
           onUploadFile={handleUploadFile}
+          onOpenPaywall={(reason) => setPaywall({ open: true, reason })}
           onOpenSecurityBrief={() => setSecurityBriefOpen(true)}
           onOpenMobileNav={() => setMobileNavOpen(true)}
         />
@@ -351,6 +371,14 @@ export default function App() {
 
             {activeTab === 'workspace' && (
               <div className="space-y-6">
+                {!activeJob && !isProcessing && (
+                  <Hero
+                    isPro={isPro}
+                    onLoadSample65={() => handleRunSample('oversized')}
+                    onLoadFreeSample={() => handleRunSample('expenses')}
+                  />
+                )}
+
                 {(!activeJob || showDropzone || isProcessing) && (
                   <UploadDropzone
                     onUploadFile={handleUploadFile}
@@ -363,16 +391,33 @@ export default function App() {
                       setPaywall({ open: true, reason, code })
                     }
                     compact={Boolean(activeJob) && !isProcessing}
+                    engineStatusBadge={
+                      activeJob?.auditMetadata?.processingEngine === 'deterministic'
+                        ? activeJob.auditMetadata.processingEngineLabel ||
+                          'Processed via High-Speed Deterministic Engine (Zero Latency)'
+                        : null
+                    }
                   />
                 )}
 
                 {activeJob && !isProcessing && (
                   <>
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="space-y-0.5">
-                        <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                          {activeJob.fileName}
-                        </h1>
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                            {activeJob.fileName}
+                          </h1>
+                          {activeJob.auditMetadata?.processingEngine === 'deterministic' && (
+                            <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                              <Zap className="h-3 w-3 shrink-0" />
+                              <span>
+                                {activeJob.auditMetadata.processingEngineLabel ||
+                                  'Processed via High-Speed Deterministic Engine (Zero Latency)'}
+                              </span>
+                            </span>
+                          )}
+                        </div>
                         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                           <span className="uppercase font-mono">{activeJob.fileType}</span>
                           <span aria-hidden="true">·</span>

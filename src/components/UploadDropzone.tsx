@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { FileSpreadsheet, Image as ImageIcon, Loader2, Lock, UploadCloud } from 'lucide-react';
+import { FileSpreadsheet, Image as ImageIcon, Loader2, Lock, UploadCloud, Zap } from 'lucide-react';
 import type { QuotaSnapshot } from '../types';
 
 interface UploadDropzoneProps {
@@ -11,6 +11,7 @@ interface UploadDropzoneProps {
   isPro: boolean;
   onRequireProUpgrade: (reason: string, code?: string) => void;
   compact?: boolean;
+  engineStatusBadge?: string | null;
 }
 
 export function UploadDropzone({
@@ -22,6 +23,7 @@ export function UploadDropzone({
   isPro,
   onRequireProUpgrade,
   compact = false,
+  engineStatusBadge = null,
 }: UploadDropzoneProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -33,25 +35,35 @@ export function UploadDropzone({
 
   if (isProcessing) {
     return (
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8">
+      <div
+        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8"
+        role="status"
+        aria-live="polite"
+      >
         <div className="flex flex-col items-center justify-center text-center py-6 space-y-4">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400">
             <Loader2 className="h-6 w-6 animate-spin" />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Analyzing and normalizing document
+              Analyzing schema, isolating currencies, and validating checksums...
             </h3>
             <p className="text-sm text-slate-500 dark:text-slate-400 font-mono">
               {processingFileName}
             </p>
           </div>
           <div className="w-full max-w-md space-y-2 pt-2">
-            <div className="h-2.5 w-full rounded bg-slate-100 dark:bg-slate-800 animate-pulse" />
-            <div className="h-2.5 w-4/5 mx-auto rounded bg-slate-100 dark:bg-slate-800 animate-pulse" />
+            <div className="h-2 w-full rounded bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div className="h-full w-2/3 rounded bg-blue-600 animate-pulse" />
+            </div>
+            <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400">
+              <span>1. Schema &amp; Dates</span>
+              <span>2. FX Isolation</span>
+              <span>3. SHA-256 Checksum</span>
+            </div>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Standardizing ISO dates · Normalizing currency strings · Auditing formula errors
+            Ephemeral RAM processing · Auto-failover to Zero-Latency Deterministic Engine
           </p>
         </div>
       </div>
@@ -100,16 +112,41 @@ export function UploadDropzone({
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Supports CSV, XLSX, XLS, PDF, PNG, JPG (Large files supported — Unlimited rows for Pro)
             </p>
-            <p className="text-[11px] text-slate-400 dark:text-slate-500">
-              {isPro
-                ? 'Pro Subscription active · Unlimited rows & chunked high-capacity processing enabled'
-                : `Free tier: ${Math.max(
-                    0,
-                    (quota?.freeCleansLimit ?? 3) - (quota?.freeCleansUsedThisMonth ?? 0)
-                  )} of ${quota?.freeCleansLimit ?? 3} cleans remaining · Max ${
-                    quota?.freeRowLimit ?? 50
-                  } rows/file`}
-            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs">
+              <span
+                className={`font-semibold ${
+                  isPro
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                {isPro
+                  ? 'DocuCleanse Pro (Unlimited Rows Unlocked)'
+                  : `DocuCleanse Free (${quota?.freeRowLimit ?? 50} rows/file)`}
+              </span>
+              {!isPro && (
+                <>
+                  <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    {Math.max(
+                      0,
+                      (quota?.freeCleansLimit ?? 3) - (quota?.freeCleansUsedThisMonth ?? 0)
+                    )}{' '}
+                    of {quota?.freeCleansLimit ?? 3} cleans remaining
+                  </span>
+                </>
+              )}
+            </div>
+            {engineStatusBadge && (
+              <div className="pt-1.5 flex justify-center">
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                  <Zap className="h-3 w-3 shrink-0" />
+                  <span>{engineStatusBadge}</span>
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="pt-1">
@@ -172,7 +209,7 @@ export function UploadDropzone({
             className="flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
             title={
               isPro
-                ? 'Run 65-row institutional ledger sample'
+                ? 'Load 65-row institutional ledger sample'
                 : 'Locked on Free tier — Upgrade to Pro ($40/mo) to process ledgers over 50 rows'
             }
           >
@@ -181,7 +218,7 @@ export function UploadDropzone({
                 isPro ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
               }`}
             />
-            <span>65-Row Ledger (Guardrail Test)</span>
+            <span>Load Sample 65-Row Ledger</span>
           </button>
         </div>
       </div>

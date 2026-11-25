@@ -7,11 +7,13 @@ interface TopBarProps {
   activeTab: ActiveTab;
   activeFileName?: string;
   quota: QuotaSnapshot | null;
+  isPro: boolean;
   theme: 'light' | 'dark';
   isProcessing?: boolean;
   onToggleTheme: () => void;
   onNewUpload: () => void;
   onUploadFile?: (file: File) => void;
+  onOpenPaywall: (reason: string) => void;
   onOpenSecurityBrief: () => void;
   onOpenMobileNav: () => void;
 }
@@ -19,11 +21,14 @@ interface TopBarProps {
 export function TopBar({
   activeTab,
   activeFileName,
+  quota,
+  isPro,
   theme,
   isProcessing = false,
   onToggleTheme,
   onNewUpload,
   onUploadFile,
+  onOpenPaywall,
   onOpenSecurityBrief,
   onOpenMobileNav,
 }: TopBarProps) {
@@ -61,21 +66,21 @@ export function TopBar({
           </button>
 
           <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm min-w-0">
-            <span className="font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
-              DocuCleanse
+            <span className="font-display font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
+              DocuCleanse | Rafi Digital Studio
             </span>
-            <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">
+            <span className="hidden md:inline text-slate-300 dark:text-slate-700" aria-hidden="true">
               /
             </span>
-            <span className="font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
+            <span className="hidden md:inline text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
               {sectionName}
             </span>
             {activeTab === 'workspace' && activeFileName && (
               <>
-                <span className="hidden sm:inline text-slate-400 dark:text-slate-600" aria-hidden="true">
+                <span className="hidden xl:inline text-slate-300 dark:text-slate-700" aria-hidden="true">
                   /
                 </span>
-                <span className="hidden sm:inline truncate max-w-xs font-mono text-xs text-slate-600 dark:text-slate-300">
+                <span className="hidden xl:inline truncate max-w-xs font-mono text-xs text-slate-600 dark:text-slate-300">
                   {activeFileName}
                 </span>
               </>
@@ -83,10 +88,29 @@ export function TopBar({
           </nav>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
-          <span className="hidden sm:inline text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
-            Rafi Digital Studio
-          </span>
+        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          {isPro ? (
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap shrink-0">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {quota?.plan === 'pro'
+                  ? 'DocuCleanse Pro'
+                  : `Pro Tokens (${quota?.tokenBalance ?? 0})`}
+              </span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() =>
+                onOpenPaywall(
+                  'Upgrade to DocuCleanse Pro ($40/mo) for unlimited rows, multi-tab XLSX workbooks, and Pre-Audit PDF reports.'
+                )
+              }
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span>Free Tier · Upgrade Pro</span>
+            </button>
+          )}
 
           <button
             type="button"

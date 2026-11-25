@@ -156,14 +156,16 @@ async function startServer() {
           quota: billing.quota,
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Failed to process document.';
-        const status =
-          message.includes('GEMINI_API_KEY') || message.includes('API_KEY')
-            ? 503
-            : message.includes('empty') || message.includes('Unsupported')
-            ? 400
-            : 500;
-        res.status(status).json({ error: message });
+        const rawMessage = err instanceof Error ? err.message : 'Failed to process document.';
+        const isValidationError =
+          rawMessage.includes('empty') ||
+          rawMessage.includes('Unsupported') ||
+          rawMessage.includes('header row') ||
+          rawMessage.includes('worksheets');
+        const safeMessage = isValidationError
+          ? rawMessage
+          : 'Unable to process this file right now. Please verify the file format and try again.';
+        res.status(isValidationError ? 400 : 500).json({ error: safeMessage });
       } finally {
         // Ephemeral RAM Lifecycle Guard: deterministically zeroize raw file bytes from memory
         // and defensively unlink any temp path if a stream fallback were ever configured.

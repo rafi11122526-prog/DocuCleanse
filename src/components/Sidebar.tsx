@@ -96,10 +96,18 @@ export function Sidebar({
         <div className="space-y-2.5 px-1">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-slate-900 dark:text-slate-100">
-              {isPro ? 'Pro Subscription' : 'Free Tier'}
+              {isPro
+                ? quota?.plan === 'pro'
+                  ? 'Pro Subscription'
+                  : 'Token Pack Active'
+                : 'Free Tier'}
             </span>
             <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              {isPro ? 'Unlimited' : `${freeUsed}/${freeLimit} used`}
+              {isPro
+                ? quota?.plan === 'pro'
+                  ? 'Unlimited'
+                  : `${quota?.tokenBalance ?? 0} tokens`
+                : `${freeUsed}/${freeLimit} used`}
             </span>
           </div>
 
@@ -118,11 +126,13 @@ export function Sidebar({
 
           <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
             {isPro
-              ? 'Unlimited rows, XLSX workbooks & PDF reports enabled.'
+              ? quota?.plan === 'pro'
+                ? 'Unlimited rows, XLSX workbooks & PDF reports enabled.'
+                : 'Pro exports & unlimited rows enabled via Token Pack.'
               : `Up to ${quota?.freeRowLimit ?? 50} rows/file · CSV export`}
           </p>
 
-          {!isPro && (
+          {(!isPro || quota?.plan !== 'pro') && (
             <button
               type="button"
               onClick={() =>
