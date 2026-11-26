@@ -93,15 +93,15 @@ function parseTrendDateInfo(raw: string): {
 }
 
 const SERIES_PALETTE = [
-  '#06B6D4', // cyan-500
-  '#10B981', // emerald-500
-  '#3B82F6', // electric blue-500
-  '#F59E0B', // amber-500
-  '#6366F1', // indigo-500
-  '#F43F5E', // rose-500
-  '#14B8A6', // teal-500
-  '#8B5CF6', // violet-500
-  '#64748B', // slate-500
+  '#E6C875', // brushed champagne gold
+  '#D946EF', // luminous orchid
+  '#34D399', // emerald-400
+  '#A855F7', // royal amethyst
+  '#F59E0B', // warm gold-amber
+  '#FB7185', // rose-400
+  '#2DD4BF', // teal-400
+  '#C084FC', // soft lavender-violet
+  '#F472B6', // magenta-pink
 ];
 
 function detectCurrencyFromValue(raw: string | undefined): string | null {
@@ -882,7 +882,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
       }));
   }, [activeDateCol, chronologicalActiveRows, effectiveAggregation, effectiveNumeric]);
 
-  // Anomaly distribution data (Executive High-Contrast palette: Critical #E11D48, Warning #D97706, Repaired #059669)
+  // Anomaly distribution data (Imperial Plum High-Contrast palette: Critical #FB7185, Warning #F5C451, Repaired #34D399)
   const anomalyStats = useMemo(() => {
     let critical = 0;
     let warning = 0;
@@ -903,9 +903,9 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
     }
 
     const severities: AggregatedDatum[] = [
-      { label: 'Critical Errors', value: critical, count: critical, color: '#E11D48' },
-      { label: 'Warnings & Duplicates', value: warning, count: warning, color: '#D97706' },
-      { label: 'Auto-Repaired Fields', value: fixed, count: fixed, color: '#059669' },
+      { label: 'Critical Errors', value: critical, count: critical, color: '#FB7185' },
+      { label: 'Warnings & Duplicates', value: warning, count: warning, color: '#F5C451' },
+      { label: 'Auto-Repaired Fields', value: fixed, count: fixed, color: '#34D399' },
     ].filter((s) => s.value > 0);
 
     const categories = Array.from(byCategory.entries())
@@ -935,52 +935,52 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
     <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
       {/* KPI 1: Total Revenue / Gross Inflow */}
       <div
-        className={`rounded-xl border border-slate-200 bg-white shadow-xs ${
+        className={`rounded-xl border border-[#D9B65B]/35 bg-[#220833]/95 shadow-sm ${
           isBoardMode ? 'p-6' : 'p-4'
         }`}
       >
-        <div className="flex items-start justify-between gap-2 text-xs font-medium text-slate-600">
+        <div className="flex items-start justify-between gap-2 text-xs font-medium text-[#C8B3D8]">
           <div className="min-w-0">
             <div>Total Revenue / Gross Inflow</div>
             {isMultiCurrency && (
-              <div className="mt-0.5 text-[11px] font-semibold text-[#D97706]">
+              <div className="mt-0.5 text-[11px] font-semibold text-[#F5C451]">
                 Unconverted Multi-Currency Face Value ({displayCurrencyCodes.join(' · ')})
               </div>
             )}
           </div>
-          <Coins className="h-4 w-4 text-[#2563EB] shrink-0 mt-0.5" />
+          <Coins className="h-4 w-4 text-[#E6C875] shrink-0 mt-0.5" />
         </div>
         <div
-          className={`mt-2 font-mono font-semibold tabular-nums text-slate-900 ${
+          className={`mt-2 font-mono font-semibold tabular-nums text-white ${
             isBoardMode ? 'text-3xl tracking-tight' : 'text-2xl'
           }`}
         >
           {formatExecutiveCurrency(executiveKpis.grossInflow, executiveKpis.currencies)}
         </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-600 tabular-nums">
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-[#C8B3D8] tabular-nums">
           <span>
             Net Variance / Inflow{isMultiCurrency ? ' (Unconverted)' : ''}:{' '}
-            <strong className="font-mono font-semibold text-slate-900">
+            <strong className="font-mono font-semibold text-[#F4DA8C]">
               {formatExecutiveCurrency(executiveKpis.netVarianceInflow, executiveKpis.currencies)}
             </strong>
           </span>
           {executiveKpis.currencies.length === 1 && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="font-mono text-[11px]">{executiveKpis.currencies[0]}</span>
+              <span className="font-mono text-[11px] text-[#E6C875]">{executiveKpis.currencies[0]}</span>
             </>
           )}
         </div>
         {executiveKpis.currencyBreakdown.length > 1 && (
-          <div className="mt-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="mt-2.5 rounded-lg border border-[#4E216B] bg-[#1A0529] px-3 py-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#BFA9D1]">
               Isolated Currency Subtotals (No Cross-FX Mixing)
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               {executiveKpis.currencyBreakdown.map((c) => (
                 <span
                   key={c.code}
-                  className="inline-flex items-center rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800 tabular-nums"
+                  className="inline-flex items-center rounded-md border border-[#5A297A] bg-[#2B0C40] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#F4DA8C] tabular-nums"
                 >
                   {formatCurrencyWithCode(c.total, c.code)}
                 </span>
@@ -992,26 +992,26 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
 
       {/* KPI 2: Identified Leakage / Anomaly Value */}
       <div
-        className={`rounded-xl border bg-white shadow-xs ${
-          executiveKpis.leakageValue > 0 ? 'border-amber-200' : 'border-slate-200'
+        className={`rounded-xl border bg-[#220833]/95 shadow-sm ${
+          executiveKpis.leakageValue > 0 ? 'border-amber-400/40' : 'border-[#4E216B]'
         } ${isBoardMode ? 'p-6' : 'p-4'}`}
       >
-        <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-600">
+        <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#C8B3D8]">
           <span>Identified Leakage / Anomaly Value</span>
           <AlertOctagon
             className={`h-4 w-4 shrink-0 ${
-              executiveKpis.leakageValue > 0 ? 'text-[#E11D48]' : 'text-emerald-600'
+              executiveKpis.leakageValue > 0 ? 'text-rose-400' : 'text-emerald-400'
             }`}
           />
         </div>
         <div
           className={`mt-2 font-mono font-semibold tabular-nums ${
-            executiveKpis.leakageValue > 0 ? 'text-[#D97706]' : 'text-emerald-600'
+            executiveKpis.leakageValue > 0 ? 'text-[#F5C451]' : 'text-emerald-400'
           } ${isBoardMode ? 'text-3xl tracking-tight' : 'text-2xl'}`}
         >
           {formatExecutiveCurrency(executiveKpis.leakageValue, executiveKpis.currencies)}
         </div>
-        <div className="mt-1.5 text-xs text-slate-600 tabular-nums">
+        <div className="mt-1.5 text-xs text-[#C8B3D8] tabular-nums">
           {executiveKpis.leakageValue > 0
             ? `Recovered from formula repairs & negative balances (${executiveKpis.criticalFinancialCount} critical flags)`
             : 'Zero formula leakage or negative balance exposure detected'}
@@ -1020,22 +1020,22 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
 
       {/* KPI 3: Reconciliation Confidence Score */}
       <div
-        className={`rounded-xl border border-slate-200 bg-white shadow-xs ${
+        className={`rounded-xl border border-[#4E216B] bg-[#220833]/95 shadow-sm ${
           isBoardMode ? 'p-6' : 'p-4'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-600">
+        <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#C8B3D8]">
           <span>Reconciliation Confidence Score</span>
-          <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+          <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
         </div>
         <div
-          className={`mt-2 font-mono font-semibold tabular-nums text-emerald-600 ${
+          className={`mt-2 font-mono font-semibold tabular-nums text-emerald-400 ${
             isBoardMode ? 'text-3xl tracking-tight' : 'text-2xl'
           }`}
         >
           {executiveKpis.confidenceScore.toFixed(1)}% Cleaned
         </div>
-        <div className="mt-1.5 text-xs text-slate-600 tabular-nums">
+        <div className="mt-1.5 text-xs text-[#C8B3D8] tabular-nums">
           Checksum {executiveKpis.rowsIngested}/{executiveKpis.rowsCleaned} rows
           {executiveKpis.excludedCount > 0
             ? ` (${executiveKpis.excludedCount} duplicate${executiveKpis.excludedCount > 1 ? 's' : ''} excluded)`
@@ -1044,70 +1044,70 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
       </div>
     </div>
   ) : (
-    /* Non-Financial Dataset Adaptive KPI Strip (No Gross Inflow, Leakage, or Monetary Metrics) */
+    /* Non-Financial Dataset Adaptive KPI Strip */
     <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
       <div
-        className={`rounded-xl border border-slate-200 bg-white shadow-xs ${
+        className={`rounded-xl border border-[#4E216B] bg-[#220833]/95 shadow-sm ${
           isBoardMode ? 'p-6' : 'p-4'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-600">
+        <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#C8B3D8]">
           <span>Total Records Ingested</span>
-          <Database className="h-4 w-4 text-[#2563EB] shrink-0" />
+          <Database className="h-4 w-4 text-[#E6C875] shrink-0" />
         </div>
         <div
-          className={`mt-2 font-mono font-semibold tabular-nums text-slate-900 ${
+          className={`mt-2 font-mono font-semibold tabular-nums text-white ${
             isBoardMode ? 'text-3xl tracking-tight' : 'text-2xl'
           }`}
         >
           {executiveKpis.rowsIngested.toLocaleString('en-US')}
         </div>
-        <div className="mt-1.5 text-xs text-slate-600 tabular-nums">
+        <div className="mt-1.5 text-xs text-[#C8B3D8] tabular-nums">
           {executiveKpis.rowsCleaned.toLocaleString('en-US')} normalized · {job.cleanedHeaders.length} columns
         </div>
       </div>
 
       <div
-        className={`rounded-xl border border-slate-200 bg-white shadow-xs ${
+        className={`rounded-xl border border-[#4E216B] bg-[#220833]/95 shadow-sm ${
           isBoardMode ? 'p-6' : 'p-4'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-600">
+        <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#C8B3D8]">
           <span>Unique Entities</span>
-          <Layers className="h-4 w-4 text-violet-700 shrink-0" />
+          <Layers className="h-4 w-4 text-fuchsia-400 shrink-0" />
         </div>
         <div
-          className={`mt-2 font-mono font-semibold tabular-nums text-slate-900 ${
+          className={`mt-2 font-mono font-semibold tabular-nums text-white ${
             isBoardMode ? 'text-3xl tracking-tight' : 'text-2xl'
           }`}
         >
           {executiveKpis.uniqueEntitiesCount.toLocaleString('en-US')}
         </div>
-        <div className="mt-1.5 text-xs text-slate-600 truncate">
+        <div className="mt-1.5 text-xs text-[#C8B3D8] truncate">
           Distinct records in{' '}
-          <span className="font-mono text-slate-800">
+          <span className="font-mono text-[#F4DA8C]">
             {executiveKpis.uniqueEntityCol || effectiveCategory || 'primary field'}
           </span>
         </div>
       </div>
 
       <div
-        className={`rounded-xl border border-slate-200 bg-white shadow-xs ${
+        className={`rounded-xl border border-[#4E216B] bg-[#220833]/95 shadow-sm ${
           isBoardMode ? 'p-6' : 'p-4'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-600">
+        <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#C8B3D8]">
           <span>Reconciliation Confidence Score</span>
-          <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+          <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
         </div>
         <div
-          className={`mt-2 font-mono font-semibold tabular-nums text-emerald-600 ${
+          className={`mt-2 font-mono font-semibold tabular-nums text-emerald-400 ${
             isBoardMode ? 'text-3xl tracking-tight' : 'text-2xl'
           }`}
         >
           {executiveKpis.confidenceScore.toFixed(1)}% Cleaned
         </div>
-        <div className="mt-1.5 text-xs text-slate-600 tabular-nums">
+        <div className="mt-1.5 text-xs text-[#C8B3D8] tabular-nums">
           Checksum {executiveKpis.rowsIngested}/{executiveKpis.rowsCleaned} rows ·{' '}
           {executiveKpis.rowChecksumMatch ? 'Verified Match' : 'Variance Flagged'}
         </div>
@@ -1119,24 +1119,24 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
     chartType === 'trend' && detectedSchema.dateCols.length === 0 ? 'bar' : chartType;
 
   const chartPanel = (
-    <div className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+    <div className="rounded-xl border border-[#4E216B] bg-[#220833]/95 shadow-sm overflow-hidden">
       {/* Engagement Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-2.5 text-xs">
-        <div className="flex items-center gap-2 text-slate-700 font-medium">
-          <Sparkles className="h-3.5 w-3.5 text-[#2563EB] shrink-0" />
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#461B63] bg-[#1A0529] px-5 py-2.5 text-xs">
+        <div className="flex items-center gap-2 text-[#E4D5F2] font-medium">
+          <Sparkles className="h-3.5 w-3.5 text-[#E6C875] shrink-0" />
           <span>
             Interactive Financial Analytics: Switch between Bar, Donut, Anomaly, or Trend views, or launch Board Presentation.
           </span>
         </div>
         {executiveKpis.excludedCount > 0 && (
-          <span className="font-mono text-[11px] font-semibold text-[#D97706] whitespace-nowrap">
+          <span className="font-mono text-[11px] font-semibold text-[#F5C451] whitespace-nowrap">
             {executiveKpis.excludedCount} duplicate{executiveKpis.excludedCount > 1 ? 's' : ''} excluded from charts &amp; totals
           </span>
         )}
       </div>
 
       {/* Header & Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#461B63] px-5 py-4">
         <div className="flex flex-wrap items-center gap-2">
           {(
             [
@@ -1145,30 +1145,30 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                 label: 'Bar Chart',
                 icon: BarChart3,
                 activeCls:
-                  'border-[#2563EB] bg-blue-50 text-[#2563EB] shadow-xs',
+                  'border-[#D9B65B]/70 bg-[#3C1457] text-[#F4DA8C] shadow-xs',
                 idleCls:
-                  'border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:bg-blue-50/50 hover:text-[#2563EB]',
-                iconCls: 'text-[#2563EB]',
+                  'border-[#562576] bg-[#1D062D] text-[#C8B3D8] hover:border-[#D9B65B]/50 hover:text-white',
+                iconCls: 'text-[#E6C875]',
               },
               {
                 id: 'donut' as const,
                 label: 'Pie / Donut',
                 icon: PieChart,
                 activeCls:
-                  'border-emerald-600 bg-emerald-50 text-emerald-800 shadow-xs',
+                  'border-emerald-400/60 bg-emerald-500/15 text-emerald-300 shadow-xs',
                 idleCls:
-                  'border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-700',
-                iconCls: 'text-emerald-600',
+                  'border-[#562576] bg-[#1D062D] text-[#C8B3D8] hover:border-emerald-400/40 hover:text-white',
+                iconCls: 'text-emerald-400',
               },
               {
                 id: 'anomalies' as const,
                 label: 'Anomaly Distribution',
                 icon: ShieldAlert,
                 activeCls:
-                  'border-[#D97706] bg-amber-50 text-[#D97706] shadow-xs',
+                  'border-amber-400/60 bg-amber-400/15 text-[#F5C451] shadow-xs',
                 idleCls:
-                  'border-slate-200 bg-white text-slate-600 hover:border-amber-300 hover:bg-amber-50/50 hover:text-[#D97706]',
-                iconCls: 'text-[#D97706]',
+                  'border-[#562576] bg-[#1D062D] text-[#C8B3D8] hover:border-amber-400/40 hover:text-white',
+                iconCls: 'text-[#F5C451]',
               },
               ...(detectedSchema.dateCols.length > 0
                 ? [
@@ -1177,10 +1177,10 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                       label: 'Trend / Line',
                       icon: TrendingUp,
                       activeCls:
-                        'border-[#2563EB] bg-blue-50 text-[#2563EB] shadow-xs',
+                        'border-fuchsia-400/70 bg-fuchsia-500/18 text-fuchsia-200 shadow-xs',
                       idleCls:
-                        'border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:bg-blue-50/50 hover:text-[#2563EB]',
-                      iconCls: 'text-[#2563EB]',
+                        'border-[#562576] bg-[#1D062D] text-[#C8B3D8] hover:border-fuchsia-400/45 hover:text-white',
+                      iconCls: 'text-fuchsia-400',
                     },
                   ]
                 : []),
@@ -1196,7 +1196,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                   setChartType(tab.id);
                   setHoveredIndex(null);
                 }}
-                className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 ${
+                className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
                   active ? tab.activeCls : tab.idleCls
                 }`}
               >
@@ -1207,13 +1207,13 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
           })}
         </div>
 
-        {/* Dynamic Column, Aggregation & Luxury Violet/Gold Board Presentation Controls */}
+        {/* Dynamic Column, Aggregation & Brushed Gold Board Presentation Controls */}
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
           {effectiveChartType !== 'anomalies' && (
             <>
               {(effectiveChartType === 'bar' || effectiveChartType === 'donut') &&
                 detectedSchema.categoricalCols.length > 0 && (
-                  <label className="flex items-center gap-1.5 text-slate-600">
+                  <label className="flex items-center gap-1.5 text-[#C8B3D8]">
                     <span className="whitespace-nowrap">Group by</span>
                     <select
                       value={effectiveCategory}
@@ -1221,7 +1221,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                         setSelectedCategory(e.target.value);
                         setHoveredIndex(null);
                       }}
-                      className="h-8 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-900 focus:border-[#2563EB] focus:outline-none"
+                      className="h-8 rounded-lg border border-[#562576] bg-[#1A0529] px-2.5 text-xs font-medium text-white focus:border-[#E6C875] focus:outline-none"
                     >
                       {detectedSchema.categoricalCols.map((col) => (
                         <option key={col} value={col}>
@@ -1233,7 +1233,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                 )}
 
               {detectedSchema.numericCols.length > 0 && (
-                <label className="flex items-center gap-1.5 text-slate-600">
+                <label className="flex items-center gap-1.5 text-[#C8B3D8]">
                   <span className="whitespace-nowrap">Metric</span>
                   <select
                     value={effectiveNumeric}
@@ -1241,7 +1241,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                       setSelectedNumeric(e.target.value);
                       setHoveredIndex(null);
                     }}
-                    className="h-8 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-900 focus:border-[#2563EB] focus:outline-none"
+                    className="h-8 rounded-lg border border-[#562576] bg-[#1A0529] px-2.5 text-xs font-medium text-white focus:border-[#E6C875] focus:outline-none"
                   >
                     {detectedSchema.numericCols.map((col) => (
                       <option key={col.header} value={col.header}>
@@ -1253,7 +1253,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
               )}
 
               {detectedSchema.numericCols.length > 0 && (
-                <div className="flex items-center gap-0.5 rounded-lg bg-slate-100 p-0.5">
+                <div className="flex items-center gap-0.5 rounded-lg border border-[#461B63] bg-[#1A0529] p-0.5">
                   {(
                     [
                       { id: 'sum' as const, label: 'Sum' },
@@ -1268,10 +1268,10 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                         setAggregation(m.id);
                         setHoveredIndex(null);
                       }}
-                      className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         effectiveAggregation === m.id
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-[#3C1457] text-[#F4DA8C] shadow-xs'
+                          : 'text-[#C8B3D8] hover:text-white'
                       }`}
                     >
                       {m.label}
@@ -1286,9 +1286,9 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
             <button
               type="button"
               onClick={() => setIsBoardMode(true)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-400/40 bg-gradient-to-r from-violet-900 to-indigo-950 px-3.5 text-xs font-semibold text-amber-300 shadow-sm hover:from-violet-800 hover:to-indigo-900 transition-all duration-150 whitespace-nowrap shrink-0"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#F2DC92] via-[#DBB754] to-[#BD8E2A] hover:from-[#F8E6A6] hover:via-[#E5C261] hover:to-[#CA9A34] px-3.5 text-xs font-bold text-[#1A0526] shadow-sm shadow-[#D9B450]/25 transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Presentation className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+              <Presentation className="h-3.5 w-3.5 text-[#1A0526] shrink-0" />
               <span>Board Presentation</span>
             </button>
           )}
@@ -1300,26 +1300,26 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
         {/* 1. BAR CHART */}
         {effectiveChartType === 'bar' && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#C8B3D8]">
               <span>
                 Showing{' '}
-                <span className="font-semibold text-slate-900">
+                <span className="font-semibold text-white">
                   {effectiveAggregation === 'count'
                     ? 'Row Frequency'
                     : `${effectiveAggregation === 'avg' ? 'Average' : 'Total'} ${effectiveNumeric}`}
                 </span>{' '}
                 grouped by{' '}
-                <span className="font-mono text-slate-800">
+                <span className="font-mono text-[#F4DA8C]">
                   {effectiveCategory || 'group'}
                 </span>
                 {isCurrencyMetric && isMultiCurrency && (
-                  <span className="ml-2 text-[11px] font-medium text-[#D97706]">
+                  <span className="ml-2 text-[11px] font-medium text-[#F5C451]">
                     · Unconverted Multi-Currency Face Value ({displayCurrencyCodes.join(' · ')})
                   </span>
                 )}
               </span>
               {hoveredIndex !== null && groupedData[hoveredIndex] && (
-                <span className="font-mono tabular-nums text-slate-900">
+                <span className="font-mono tabular-nums text-[#F4DA8C]">
                   {groupedData[hoveredIndex].label} ·{' '}
                   {formatMetricValue(
                     groupedData[hoveredIndex].value,
@@ -1333,7 +1333,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
             </div>
 
             {groupedData.length === 0 ? (
-              <div className="py-12 text-center text-xs text-slate-500">
+              <div className="py-12 text-center text-xs text-[#BFA9D1]">
                 No categorical values available to chart in this dataset.
               </div>
             ) : (
@@ -1355,11 +1355,11 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                       onMouseEnter={() => setHoveredIndex(idx)}
                       onMouseLeave={() => setHoveredIndex(null)}
                       className={`group grid grid-cols-12 items-center gap-3 rounded-lg px-2.5 py-1.5 transition-colors ${
-                        isHovered ? 'bg-slate-50' : 'hover:bg-slate-50/70'
+                        isHovered ? 'bg-[#311048]/80' : 'hover:bg-[#2B0C40]/60'
                       }`}
                     >
                       <div
-                        className={`col-span-4 sm:col-span-3 truncate font-medium text-slate-700 ${
+                        className={`col-span-4 sm:col-span-3 truncate font-medium text-[#EFE5F8] ${
                           isBoardMode ? 'text-sm' : 'text-xs'
                         }`}
                         title={item.label}
@@ -1368,7 +1368,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                       </div>
 
                       <div
-                        className={`col-span-5 sm:col-span-6 rounded-md bg-slate-100 overflow-hidden flex items-center ${
+                        className={`col-span-5 sm:col-span-6 rounded-md bg-[#160422] border border-[#3E1659] overflow-hidden flex items-center ${
                           isBoardMode ? 'h-7' : 'h-5'
                         }`}
                       >
@@ -1383,7 +1383,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                       </div>
 
                       <div
-                        className={`col-span-3 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap ${
+                        className={`col-span-3 text-right font-mono tabular-nums text-white whitespace-nowrap ${
                           isBoardMode ? 'text-sm font-semibold' : 'text-xs'
                         }`}
                       >
@@ -1393,7 +1393,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                           effectiveAggregation,
                           executiveKpis.currencies
                         )}
-                        <span className="hidden sm:inline text-[11px] text-slate-500 ml-1.5 font-normal">
+                        <span className="hidden sm:inline text-[11px] text-[#BFA9D1] ml-1.5 font-normal">
                           ({share}%)
                         </span>
                       </div>
@@ -1410,7 +1410,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
           <div className="grid grid-cols-1 md:grid-cols-12 items-center gap-6">
             <div className="md:col-span-5 flex flex-col items-center justify-center relative">
               {groupedData.length === 0 || totalGroupedValue <= 0 ? (
-                <div className="py-16 text-center text-xs text-slate-500">
+                <div className="py-16 text-center text-xs text-[#BFA9D1]">
                   No positive numeric or count values to display.
                 </div>
               ) : (
@@ -1457,7 +1457,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                   {/* Center Readout */}
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-6">
                     <span
-                      className={`font-medium text-slate-500 truncate max-w-[120px] ${
+                      className={`font-medium text-[#C8B3D8] truncate max-w-[120px] ${
                         isBoardMode ? 'text-xs' : 'text-[11px]'
                       }`}
                     >
@@ -1466,7 +1466,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                         : 'Total'}
                     </span>
                     <span
-                      className={`font-mono font-bold tabular-nums text-slate-900 ${
+                      className={`font-mono font-bold tabular-nums text-white ${
                         isBoardMode ? 'text-lg' : 'text-sm'
                       }`}
                     >
@@ -1490,7 +1490,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
             </div>
 
             {/* Interactive Legend */}
-            <div className="md:col-span-7 divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+            <div className="md:col-span-7 divide-y divide-[#3E1659] border border-[#4E216B] rounded-lg overflow-hidden">
               {groupedData.map((slice, idx) => {
                 const share =
                   totalGroupedValue > 0
@@ -1504,23 +1504,23 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                     onMouseLeave={() => setHoveredIndex(null)}
                     className={`flex items-center justify-between gap-3 transition-colors cursor-default ${
                       isBoardMode ? 'px-4 py-3 text-sm' : 'px-3.5 py-2 text-xs'
-                    } ${isHovered ? 'bg-slate-50' : 'bg-white'}`}
+                    } ${isHovered ? 'bg-[#32104B]' : 'bg-[#1D062D]'}`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
                         className="h-3 w-3 rounded-xs shrink-0"
                         style={{ backgroundColor: slice.color }}
                       />
-                      <span className="font-medium text-slate-800 truncate">
+                      <span className="font-medium text-[#F5ECFF] truncate">
                         {slice.label}
                       </span>
-                      <span className="text-[11px] text-slate-500 tabular-nums shrink-0">
+                      <span className="text-[11px] text-[#BFA9D1] tabular-nums shrink-0">
                         ({slice.count} rows)
                       </span>
                     </div>
 
                     <div className="flex items-center gap-3 font-mono tabular-nums shrink-0">
-                      <span className="font-semibold text-slate-900">
+                      <span className="font-semibold text-white">
                         {formatMetricValue(
                           slice.value,
                           isCurrencyMetric,
@@ -1528,7 +1528,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                           executiveKpis.currencies
                         )}
                       </span>
-                      <span className="w-12 text-right text-slate-600">
+                      <span className="w-12 text-right text-[#E6C875]">
                         {share}%
                       </span>
                     </div>
@@ -1544,7 +1544,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
           <div className="grid grid-cols-1 md:grid-cols-12 items-center gap-6">
             <div className="md:col-span-5 flex flex-col items-center justify-center">
               {anomalyStats.total === 0 ? (
-                <div className="py-14 text-center text-xs text-emerald-600 font-medium">
+                <div className="py-14 text-center text-xs text-emerald-400 font-medium">
                   Zero anomalies detected in this dataset.
                 </div>
               ) : (
@@ -1586,12 +1586,12 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                     })()}
                   </svg>
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                    <span className="text-[11px] font-medium text-slate-500">
+                    <span className="text-[11px] font-medium text-[#C8B3D8]">
                       {hoveredIndex !== null && anomalyStats.severities[hoveredIndex]
                         ? anomalyStats.severities[hoveredIndex].label.split(' ')[0]
                         : 'Total Findings'}
                     </span>
-                    <span className="font-mono text-xl font-bold tabular-nums text-slate-900">
+                    <span className="font-mono text-xl font-bold tabular-nums text-white">
                       {hoveredIndex !== null && anomalyStats.severities[hoveredIndex]
                         ? anomalyStats.severities[hoveredIndex].value
                         : anomalyStats.total}
@@ -1610,9 +1610,9 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                       key={sev.label}
                       onMouseEnter={() => setHoveredIndex(idx)}
                       onMouseLeave={() => setHoveredIndex(null)}
-                      className="rounded-lg border border-slate-200 px-3.5 py-2.5 bg-slate-50"
+                      className="rounded-lg border border-[#4E216B] px-3.5 py-2.5 bg-[#1A0529]"
                     >
-                      <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                      <div className="flex items-center gap-2 text-xs font-medium text-[#E4D5F2]">
                         <span
                           className="h-2.5 w-2.5 rounded-xs shrink-0"
                           style={{ backgroundColor: sev.color }}
@@ -1620,10 +1620,10 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                         <span className="truncate">{sev.label}</span>
                       </div>
                       <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
-                        <span className="text-lg font-bold text-slate-900">
+                        <span className="text-lg font-bold text-white">
                           {sev.value}
                         </span>
-                        <span className="text-xs text-slate-500">
+                        <span className="text-xs text-[#BFA9D1]">
                           {pct}%
                         </span>
                       </div>
@@ -1633,33 +1633,33 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
               </div>
 
               {anomalyStats.categories.length > 0 && (
-                <div className="rounded-lg border border-slate-200 divide-y divide-slate-100">
+                <div className="rounded-lg border border-[#4E216B] divide-y divide-[#3E1659] bg-[#1D062D]">
                   {anomalyStats.categories.slice(0, 6).map((cat) => {
                     const barPct = Math.round(
                       (cat.count / Math.max(1, anomalyStats.total)) * 100
                     );
                     const color =
                       cat.severity === 'critical'
-                        ? '#E11D48'
+                        ? '#FB7185'
                         : cat.severity === 'warning'
-                        ? '#D97706'
-                        : '#059669';
+                        ? '#F5C451'
+                        : '#34D399';
                     return (
                       <div
                         key={cat.category}
                         className="flex items-center justify-between gap-4 px-3.5 py-2 text-xs"
                       >
-                        <span className="font-medium text-slate-700 truncate">
+                        <span className="font-medium text-[#EFE5F8] truncate">
                           {cat.category}
                         </span>
                         <div className="flex items-center gap-3 w-48 shrink-0">
-                          <div className="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden">
+                          <div className="flex-1 h-2 rounded-full bg-[#14031F] overflow-hidden">
                             <div
                               className="h-full rounded-full"
                               style={{ width: `${barPct}%`, backgroundColor: color }}
                             />
                           </div>
-                          <span className="w-8 text-right font-mono tabular-nums text-slate-900">
+                          <span className="w-8 text-right font-mono tabular-nums text-white">
                             {cat.count}
                           </span>
                         </div>
@@ -1677,31 +1677,31 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
           <div>
             {!activeDateCol || trendData.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-center space-y-2">
-                <Calendar className="h-7 w-7 text-slate-400" />
-                <div className="text-sm font-semibold text-slate-900">
+                <Calendar className="h-7 w-7 text-[#9B80B3]" />
+                <div className="text-sm font-semibold text-white">
                   No chronological date series detected
                 </div>
-                <p className="text-xs text-slate-600 max-w-md">
+                <p className="text-xs text-[#C8B3D8] max-w-md">
                   Trend charts appear automatically when normalized ISO-8601 dates are present in the dataset.
                 </p>
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#C8B3D8]">
                   <span>
                     Timeline by{' '}
-                    <span className="font-mono text-slate-800">
+                    <span className="font-mono text-[#F4DA8C]">
                       {activeDateCol}
                     </span>{' '}
                     ·{' '}
-                    <span className="font-semibold text-slate-900">
+                    <span className="font-semibold text-white">
                       {effectiveAggregation === 'count'
                         ? 'Entries per day'
                         : `${effectiveNumeric} (${effectiveAggregation})`}
                     </span>
                   </span>
                   {hoveredIndex !== null && trendData[hoveredIndex] && (
-                    <span className="font-mono tabular-nums text-slate-900">
+                    <span className="font-mono tabular-nums text-[#F4DA8C]">
                       {trendData[hoveredIndex].displayDate} ({trendData[hoveredIndex].date}) ·{' '}
                       {formatMetricValue(
                         trendData[hoveredIndex].value,
@@ -1730,7 +1730,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                   const rawRange = Math.max(1, rawMax - rawMin);
                   const hasNegative = rawMin < 0;
 
-                  // Add generous bottom Y-axis padding for negative values so points like -$34.60
+                  // Generous bottom Y-axis padding for negative values so points like -$34.60
                   // never collide with X-axis date labels.
                   const minVal = hasNegative
                     ? rawMin - Math.max(rawRange * 0.25, Math.abs(rawMin) * 0.45)
@@ -1777,7 +1777,6 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                       return;
                     }
                     if (idx === coords.length - 1) {
-                      // Always show final date label unless it collides closely with previous
                       if (pt.x - lastLabelX < minLabelGapPx * 0.65 && labelIndices.size > 1) {
                         const prev = Array.from(labelIndices).pop();
                         if (prev !== undefined && prev !== 0) labelIndices.delete(prev);
@@ -1822,19 +1821,24 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                           <linearGradient id="docucleanseTrendFill" x1="0" y1="0" x2="0" y2="1">
                             <stop
                               offset="0%"
-                              stopColor="#2563EB"
-                              stopOpacity={isBoardMode ? '0.28' : '0.22'}
+                              stopColor="#E879F9"
+                              stopOpacity={isBoardMode ? '0.38' : '0.30'}
                             />
                             <stop
-                              offset="60%"
-                              stopColor="#2563EB"
-                              stopOpacity="0.06"
+                              offset="55%"
+                              stopColor="#C026D3"
+                              stopOpacity="0.12"
                             />
                             <stop
                               offset="100%"
-                              stopColor="#2563EB"
+                              stopColor="#220833"
                               stopOpacity="0.0"
                             />
+                          </linearGradient>
+                          <linearGradient id="docucleanseTrendStroke" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stopColor="#E879F9" />
+                            <stop offset="55%" stopColor="#F0ABFC" />
+                            <stop offset="100%" stopColor="#F2DC92" />
                           </linearGradient>
                         </defs>
 
@@ -1846,15 +1850,15 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                               x2={W - padR}
                               y1={tk.y}
                               y2={tk.y}
-                              stroke="currentColor"
-                              className="text-slate-200"
+                              stroke="#4B2069"
                               strokeDasharray="3 3"
                             />
                             <text
                               x={padL - 8}
                               y={tk.y + 4}
                               textAnchor="end"
-                              className="fill-slate-500 text-[10px] font-mono"
+                              fill="#C8B3D8"
+                              className="text-[10px] font-mono"
                             >
                               {formatMetricValue(
                                 tk.val,
@@ -1874,15 +1878,15 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                               x2={W - padR}
                               y1={yZero}
                               y2={yZero}
-                              stroke="currentColor"
-                              className="text-slate-400"
+                              stroke="#8C59B0"
                               strokeWidth="1"
                             />
                             <text
                               x={W - padR}
                               y={yZero - 4}
                               textAnchor="end"
-                              className="fill-slate-500 text-[9px] font-mono"
+                              fill="#BFA9D1"
+                              className="text-[9px] font-mono"
                             >
                               0.00 baseline
                             </text>
@@ -1895,19 +1899,18 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                           x2={W - padR}
                           y1={padT + plotH + 8}
                           y2={padT + plotH + 8}
-                          stroke="currentColor"
-                          className="text-slate-200"
+                          stroke="#4B2069"
                           strokeWidth="1"
                         />
 
-                        {/* Area + Cobalt Blue Trend Line */}
+                        {/* Area + Luminous Orchid-to-Gold Trend Line */}
                         {coords.length > 1 && (
                           <path d={areaPath} fill="url(#docucleanseTrendFill)" />
                         )}
                         <path
                           d={linePath}
                           fill="none"
-                          stroke="#2563EB"
+                          stroke="url(#docucleanseTrendStroke)"
                           strokeWidth={isBoardMode ? '3' : '2.5'}
                           strokeLinecap="round"
                           strokeLinejoin="round"
@@ -1935,8 +1938,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                                   x2={pt.x}
                                   y1={padT}
                                   y2={padT + plotH + 8}
-                                  stroke="currentColor"
-                                  className="text-slate-300"
+                                  stroke="#8C59B0"
                                   strokeDasharray="2 2"
                                 />
                               )}
@@ -1944,8 +1946,9 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                                 cx={pt.x}
                                 cy={pt.y}
                                 r={isHovered ? 6.5 : 4.25}
-                                stroke={isNeg ? '#E11D48' : '#2563EB'}
-                                className="fill-white transition-all duration-150"
+                                fill="#1B062B"
+                                stroke={isNeg ? '#FB7185' : '#F2DC92'}
+                                className="transition-all duration-150"
                                 strokeWidth={isHovered ? 3 : 2}
                               />
                               <circle cx={pt.x} cy={pt.y} r={16} fill="transparent" />
@@ -1960,7 +1963,8 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                                       ? 'end'
                                       : 'middle'
                                   }
-                                  className="fill-slate-500 text-[10px] font-mono"
+                                  fill="#C8B3D8"
+                                  className="text-[10px] font-mono"
                                 >
                                   {xLabelText}
                                 </text>
@@ -1978,22 +1982,24 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                               width={tooltipW}
                               height={tooltipH}
                               rx={6}
-                              className="fill-slate-900 stroke-slate-700"
+                              fill="#14031F"
+                              stroke="#D9B65B"
+                              strokeOpacity="0.6"
                               strokeWidth="1"
                             />
                             <text
                               x={tooltipX + 10}
                               y={tooltipY + 17}
-                              className="fill-slate-300 text-[10px] font-mono"
+                              fill="#D8C5E8"
+                              className="text-[10px] font-mono"
                             >
                               {hoveredPt.displayDate} ({hoveredPt.date})
                             </text>
                             <text
                               x={tooltipX + 10}
                               y={tooltipY + 34}
-                              className={`text-[11px] font-mono font-semibold ${
-                                hoveredPt.value < 0 ? 'fill-rose-400' : 'fill-emerald-300'
-                              }`}
+                              fill={hoveredPt.value < 0 ? '#FB7185' : '#F4DA8C'}
+                              className="text-[11px] font-mono font-semibold"
                             >
                               {formatMetricValue(
                                 hoveredPt.value,
@@ -2020,44 +2026,44 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
   if (isBoardMode) {
     return (
       <div
-        className="fixed inset-0 z-50 bg-slate-50 text-slate-900 overflow-y-auto"
+        className="fixed inset-0 z-50 plum-royal-canvas text-[#FBF7FF] overflow-y-auto"
         role="dialog"
         aria-modal="true"
         aria-label="Board Presentation Mode"
       >
         <div className="mx-auto w-full max-w-[1600px] px-5 sm:px-10 py-7 space-y-6">
-          {/* Executive Light Board Masthead with Luxury Violet & Gold Prestige Badge */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+          {/* Imperial Plum & Brushed Gold Board Masthead */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#461B63] pb-5">
             <div className="space-y-2 min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-600">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-gradient-to-r from-violet-900 to-indigo-950 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-amber-300 shadow-xs">
-                  <Presentation className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+              <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#C8B3D8]">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D9B65B]/60 bg-gradient-to-r from-[#F2DC92] via-[#DBB754] to-[#BD8E2A] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#1A0526] shadow-xs">
+                  <Presentation className="h-3.5 w-3.5 text-[#1A0526] shrink-0" />
                   <span>Executive Board Presentation</span>
                 </span>
-                <span aria-hidden="true" className="text-slate-300">
+                <span aria-hidden="true" className="text-[#6A388C]">
                   ·
                 </span>
-                <span className="font-medium text-slate-700">Rafi Digital Studio</span>
-                <span aria-hidden="true" className="text-slate-300">
+                <span className="font-medium text-[#F4DA8C]">Rafi Digital Studio</span>
+                <span aria-hidden="true" className="text-[#6A388C]">
                   ·
                 </span>
-                <span className="font-mono tabular-nums text-slate-500">
+                <span className="font-mono tabular-nums text-[#BFA9D1]">
                   {executiveKpis.timestampUtc}
                 </span>
               </div>
-              <h2 className="text-2xl font-bold tracking-tight text-slate-900 truncate">
+              <h2 className="text-2xl font-bold tracking-tight text-white truncate">
                 {job.fileName}
               </h2>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <span className="hidden lg:inline font-mono text-xs text-slate-500 tabular-nums">
+              <span className="hidden lg:inline font-mono text-xs text-[#BFA9D1] tabular-nums">
                 SHA-256: {executiveKpis.fileHashPreview}
               </span>
               <button
                 type="button"
                 onClick={() => setIsBoardMode(false)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition-colors shadow-xs whitespace-nowrap shrink-0"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#D9B65B]/50 bg-[#2B0C40] px-3.5 text-xs font-semibold text-[#F4DA8C] hover:bg-[#3A1356] transition-colors shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Minimize2 className="h-3.5 w-3.5 shrink-0" />
                 <span>Exit Presentation (Esc)</span>
@@ -2072,40 +2078,40 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
           {chartPanel}
 
           {/* Bottom Pre-Audit Variance & Zero-Retention Attestation Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 text-xs text-slate-600 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#4E216B] bg-[#220833]/95 px-5 py-4 text-xs text-[#C8B3D8] shadow-sm">
             {executiveKpis.hasFinancialColumn ? (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono tabular-nums">
                 {isMultiCurrency && (
                   <>
-                    <span className="font-sans text-[11px] font-semibold text-[#D97706]">
+                    <span className="font-sans text-[11px] font-semibold text-[#F5C451]">
                       Unconverted Face Value ({displayCurrencyCodes.join(' · ')})
                     </span>
-                    <span className="text-slate-300" aria-hidden="true">
+                    <span className="text-[#6A388C]" aria-hidden="true">
                       ·
                     </span>
                   </>
                 )}
                 <span>
                   Input Sum:{' '}
-                  <strong className="text-slate-900">
+                  <strong className="text-white">
                     {formatExecutiveCurrency(executiveKpis.inputSum, executiveKpis.currencies)}
                   </strong>
                 </span>
-                <span className="text-slate-300" aria-hidden="true">
+                <span className="text-[#6A388C]" aria-hidden="true">
                   ·
                 </span>
                 <span>
                   Reconciled Output:{' '}
-                  <strong className="text-slate-900">
+                  <strong className="text-white">
                     {formatExecutiveCurrency(executiveKpis.outputSum, executiveKpis.currencies)}
                   </strong>
                 </span>
-                <span className="text-slate-300" aria-hidden="true">
+                <span className="text-[#6A388C]" aria-hidden="true">
                   ·
                 </span>
                 <span>
                   Variance:{' '}
-                  <strong className="text-[#2563EB]">
+                  <strong className="text-[#F4DA8C]">
                     {executiveKpis.reconciledVariance >= 0 ? '+' : ''}
                     {formatExecutiveCurrency(
                       executiveKpis.reconciledVariance,
@@ -2118,28 +2124,28 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono tabular-nums">
                 <span>
                   Records Verified:{' '}
-                  <strong className="text-slate-900">
+                  <strong className="text-white">
                     {executiveKpis.rowsCleaned}/{executiveKpis.rowsIngested}
                   </strong>
                 </span>
-                <span className="text-slate-300" aria-hidden="true">
+                <span className="text-[#6A388C]" aria-hidden="true">
                   ·
                 </span>
                 <span>
                   Unique Entities:{' '}
-                  <strong className="text-slate-900">
+                  <strong className="text-white">
                     {executiveKpis.uniqueEntitiesCount.toLocaleString('en-US')}
                   </strong>
                 </span>
-                <span className="text-slate-300" aria-hidden="true">
+                <span className="text-[#6A388C]" aria-hidden="true">
                   ·
                 </span>
-                <span className="text-slate-500">
+                <span className="text-[#BFA9D1]">
                   Non-Financial Dataset · Categorical Analytics
                 </span>
               </div>
             )}
-            <span className="text-slate-500">
+            <span className="text-[#BFA9D1]">
               Ephemeral RAM Processing · Pre-Audit Ready · Rafi Digital Studio
             </span>
           </div>

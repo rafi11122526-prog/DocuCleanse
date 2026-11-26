@@ -82,8 +82,8 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.remove('dark');
-    root.classList.add('light');
+    root.classList.remove('light');
+    root.classList.add('dark');
     try {
       localStorage.removeItem('docucleanse_theme');
     } catch {
@@ -312,7 +312,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50 text-slate-900">
+    <div className="flex h-screen overflow-hidden plum-royal-canvas text-[#FBF7FF]">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -347,24 +347,24 @@ export default function App() {
           <div className="mx-auto max-w-[1280px] space-y-6">
             {banner && (
               <div
-                className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
+                className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs backdrop-blur-sm ${
                   banner.type === 'error'
-                    ? 'border-rose-200 bg-rose-50 text-rose-800'
-                    : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    ? 'border-rose-400/35 bg-rose-500/15 text-rose-100'
+                    : 'border-emerald-400/30 bg-emerald-500/12 text-emerald-100'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   {banner.type === 'error' ? (
-                    <AlertCircle className="h-4 w-4 text-[#E11D48] shrink-0" />
+                    <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
                   ) : (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                   )}
                   <span>{banner.message}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setBanner(null)}
-                  className="rounded p-1 hover:bg-black/5 cursor-pointer"
+                  className="rounded p-1 hover:bg-white/10 cursor-pointer"
                   aria-label="Dismiss notification"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -408,11 +408,11 @@ export default function App() {
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2.5">
-                          <h1 className="text-lg font-bold text-slate-900">
+                          <h1 className="text-lg font-bold text-white">
                             {activeJob.fileName}
                           </h1>
                           {activeJob.auditMetadata?.processingEngine === 'deterministic' && (
-                            <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                            <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/30 bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
                               <Zap className="h-3 w-3 shrink-0" />
                               <span>
                                 {activeJob.auditMetadata.processingEngineLabel ||
@@ -421,8 +421,8 @@ export default function App() {
                             </span>
                           )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                          <span className="uppercase font-mono">{activeJob.fileType}</span>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#BFA9D1]">
+                          <span className="uppercase font-mono text-[#E6C875]">{activeJob.fileType}</span>
                           <span aria-hidden="true">·</span>
                           <span className="capitalize">
                             {activeJob.documentCategory.replace('_', ' ')}
@@ -436,7 +436,7 @@ export default function App() {
 
                       <div className="flex flex-wrap items-center gap-3">
                         <div
-                          className="flex items-center gap-1 rounded-lg bg-slate-200/70 p-1"
+                          className="flex items-center gap-1 rounded-lg border border-[#4D206B] bg-[#1F0730] p-1"
                           role="group"
                           aria-label="Workspace view mode"
                         >
@@ -456,8 +456,8 @@ export default function App() {
                                 onClick={() => setWorkspaceView(mode.id)}
                                 className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                   active
-                                    ? 'bg-white text-slate-900 shadow-xs'
-                                    : 'text-slate-600 hover:text-slate-900'
+                                    ? 'bg-[#3C1457] text-[#F4DA8C] border border-[#D9B65B]/40 shadow-xs'
+                                    : 'text-[#C8B3D8] hover:text-white border border-transparent'
                                 }`}
                               >
                                 <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -471,7 +471,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setShowDropzone(true)}
-                            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            className="rounded-lg border border-[#5A297A] bg-[#290B3D] px-3 py-1.5 text-xs font-medium text-[#F5ECFF] hover:bg-[#381252] hover:border-[#D9B65B]/55 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                           >
                             Upload Another File
                           </button>

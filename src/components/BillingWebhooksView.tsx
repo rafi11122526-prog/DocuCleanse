@@ -130,10 +130,10 @@ export function BillingWebhooksView({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">
+          <h1 className="text-xl font-bold text-white">
             Plans, Limits &amp; Payment Webhooks
           </h1>
-          <p className="mt-1 text-xs text-slate-600">
+          <p className="mt-1 text-xs text-[#C8B3D8]">
             Transparent unit economics, quota enforcement, and live Paddle Billing / Stripe webhook handlers.
           </p>
         </div>
@@ -143,7 +143,7 @@ export function BillingWebhooksView({
           onClick={() =>
             onOpenPaywall('Select a Pro subscription or Pay-Per-Use Token Pack.')
           }
-          className="flex items-center gap-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 self-start cursor-pointer"
+          className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-[#F2DC92] via-[#DBB754] to-[#BD8E2A] hover:from-[#F8E6A6] hover:via-[#E5C261] hover:to-[#CA9A34] px-4 py-2 text-xs font-bold text-[#1A0526] transition-all whitespace-nowrap shrink-0 self-start cursor-pointer"
         >
           <CreditCard className="h-3.5 w-3.5" />
           <span>Open Checkout Modal</span>
@@ -151,58 +151,58 @@ export function BillingWebhooksView({
       </div>
 
       {/* Concrete Tier Matrix */}
-      <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto shadow-2xs">
+      <div className="rounded-xl border border-[#4E216B] bg-[#220833]/95 overflow-x-auto shadow-sm">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+            <tr className="border-b border-[#461B63] bg-[#1A0529] text-xs font-semibold text-[#C8B3D8]">
               <th className="py-3.5 px-5">Capability</th>
               <th className="py-3.5 px-5">Free Starter (For Solo Evaluation)</th>
               <th className="py-3.5 px-5">Token Pack (For Occasional Closes)</th>
               <th className="py-3.5 px-5">
-                <span className="inline-flex items-center rounded-md border border-amber-400/40 bg-gradient-to-r from-violet-900 to-indigo-950 px-2.5 py-1 text-[11px] font-semibold text-amber-300">
+                <span className="inline-flex items-center rounded-md border border-[#D9B65B]/55 bg-gradient-to-r from-[#F2DC92] via-[#DBB754] to-[#BD8E2A] px-2.5 py-1 text-[11px] font-bold text-[#1A0526]">
                   Pro Tier (For Agencies &amp; Accounting)
                 </span>
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200 text-xs">
+          <tbody className="divide-y divide-[#3D1557] text-xs">
             <tr>
-              <td className="py-3 px-5 font-medium text-slate-900">Pricing</td>
-              <td className="py-3 px-5 font-mono tabular-nums text-slate-700">$0 / month</td>
-              <td className="py-3 px-5 font-mono tabular-nums text-slate-700">$5 one-time (15 cleans)</td>
-              <td className="py-3 px-5 font-mono tabular-nums font-semibold text-slate-900">$40 / month</td>
+              <td className="py-3 px-5 font-medium text-white">Pricing</td>
+              <td className="py-3 px-5 font-mono tabular-nums text-[#C8B3D8]">$0 / month</td>
+              <td className="py-3 px-5 font-mono tabular-nums text-[#C8B3D8]">$5 one-time (15 cleans)</td>
+              <td className="py-3 px-5 font-mono tabular-nums font-semibold text-[#F4DA8C]">$40 / month</td>
             </tr>
             <tr>
-              <td className="py-3 px-5 font-medium text-slate-900">
+              <td className="py-3 px-5 font-medium text-white">
                 Monthly Clean Quota
               </td>
-              <td className="py-3 px-5 font-mono tabular-nums text-slate-700">3 file cleans / month</td>
-              <td className="py-3 px-5 font-mono tabular-nums text-slate-700">15 non-expiring tokens</td>
-              <td className="py-3 px-5 font-mono tabular-nums text-slate-900">Unlimited cleans</td>
+              <td className="py-3 px-5 font-mono tabular-nums text-[#C8B3D8]">3 file cleans / month</td>
+              <td className="py-3 px-5 font-mono tabular-nums text-[#C8B3D8]">15 non-expiring tokens</td>
+              <td className="py-3 px-5 font-mono tabular-nums text-[#F4DA8C]">Unlimited cleans</td>
             </tr>
             <tr>
-              <td className="py-3 px-5 font-medium text-slate-900">
+              <td className="py-3 px-5 font-medium text-white">
                 Max Rows Per File
               </td>
-              <td className="py-3 px-5 font-mono tabular-nums text-slate-700">50 rows</td>
-              <td className="py-3 px-5 font-mono tabular-nums text-slate-700">Unlimited rows</td>
-              <td className="py-3 px-5 font-mono tabular-nums text-slate-900">Unlimited rows</td>
+              <td className="py-3 px-5 font-mono tabular-nums text-[#C8B3D8]">50 rows</td>
+              <td className="py-3 px-5 font-mono tabular-nums text-[#C8B3D8]">Unlimited rows</td>
+              <td className="py-3 px-5 font-mono tabular-nums text-[#F4DA8C]">Unlimited rows</td>
             </tr>
             <tr>
-              <td className="py-3 px-5 font-medium text-slate-900">
+              <td className="py-3 px-5 font-medium text-white">
                 Export Formats
               </td>
-              <td className="py-3 px-5 text-slate-700">Clean CSV</td>
-              <td className="py-3 px-5 text-slate-700">CSV, Multi-sheet XLSX, Summary PDF</td>
-              <td className="py-3 px-5 text-slate-900">CSV, Multi-sheet XLSX, Summary PDF</td>
+              <td className="py-3 px-5 text-[#C8B3D8]">Clean CSV</td>
+              <td className="py-3 px-5 text-[#C8B3D8]">CSV, Multi-sheet XLSX, Summary PDF</td>
+              <td className="py-3 px-5 text-white">CSV, Multi-sheet XLSX, Summary PDF</td>
             </tr>
             <tr>
-              <td className="py-3 px-5 font-medium text-slate-900">
+              <td className="py-3 px-5 font-medium text-white">
                 Formula &amp; Schema Audit
               </td>
-              <td className="py-3 px-5 text-slate-700">Standard normalization</td>
-              <td className="py-3 px-5 text-slate-700">Full Excel formula &amp; schema audit</td>
-              <td className="py-3 px-5 text-slate-900">Full Excel formula &amp; schema audit</td>
+              <td className="py-3 px-5 text-[#C8B3D8]">Standard normalization</td>
+              <td className="py-3 px-5 text-[#C8B3D8]">Full Excel formula &amp; schema audit</td>
+              <td className="py-3 px-5 text-white">Full Excel formula &amp; schema audit</td>
             </tr>
           </tbody>
         </table>
@@ -210,28 +210,28 @@ export function BillingWebhooksView({
 
       {/* Webhook Endpoint Tester */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4 shadow-2xs">
+        <div className="rounded-xl border border-[#4E216B] bg-[#220833]/95 p-5 space-y-4 shadow-sm">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Terminal className="h-4 w-4 text-[#2563EB]" />
-              <h2 className="text-sm font-semibold text-slate-900">
+              <Terminal className="h-4 w-4 text-[#E6C875]" />
+              <h2 className="text-sm font-semibold text-white">
                 Live Webhook Simulator
               </h2>
             </div>
-            <span className="font-mono text-[11px] text-slate-500">
+            <span className="font-mono text-[11px] text-[#BFA9D1]">
               POST /api/billing/webhook/{provider}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+            <div className="flex items-center gap-1 rounded-lg border border-[#461B63] bg-[#1A0529] p-1">
               <button
                 type="button"
                 onClick={() => setProvider('paddle')}
                 className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   provider === 'paddle'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#3C1457] text-[#F4DA8C] border border-[#D9B65B]/40 shadow-xs'
+                    : 'text-[#C8B3D8] hover:text-white border border-transparent'
                 }`}
               >
                 Paddle Billing
@@ -241,8 +241,8 @@ export function BillingWebhooksView({
                 onClick={() => setProvider('stripe')}
                 className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   provider === 'stripe'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#3C1457] text-[#F4DA8C] border border-[#D9B65B]/40 shadow-xs'
+                    : 'text-[#C8B3D8] hover:text-white border border-transparent'
                 }`}
               >
                 Stripe Webhook
@@ -250,7 +250,7 @@ export function BillingWebhooksView({
             </div>
 
             {provider === 'paddle' ? (
-              <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+              <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[#461B63] bg-[#1A0529] p-1">
                 {(
                   [
                     { id: 'subscription.activated', label: 'subscription.activated' },
@@ -264,8 +264,8 @@ export function BillingWebhooksView({
                     onClick={() => setPaddleEventKind(evt.id)}
                     className={`rounded-md px-2.5 py-1 text-[11px] font-mono font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       paddleEventKind === evt.id
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-[#3C1457] text-[#F4DA8C] border border-[#D9B65B]/40 shadow-xs'
+                        : 'text-[#C8B3D8] hover:text-white border border-transparent'
                     }`}
                   >
                     {evt.label}
@@ -273,14 +273,14 @@ export function BillingWebhooksView({
                 ))}
               </div>
             ) : (
-              <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+              <div className="flex items-center gap-1 rounded-lg border border-[#461B63] bg-[#1A0529] p-1">
                 <button
                   type="button"
                   onClick={() => setStripeTier('pro')}
                   className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     stripeTier === 'pro'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#3C1457] text-[#F4DA8C] border border-[#D9B65B]/40 shadow-xs'
+                      : 'text-[#C8B3D8] hover:text-white border border-transparent'
                   }`}
                 >
                   Grant Pro ($40)
@@ -290,8 +290,8 @@ export function BillingWebhooksView({
                   onClick={() => setStripeTier('token_pack')}
                   className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     stripeTier === 'token_pack'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#3C1457] text-[#F4DA8C] border border-[#D9B65B]/40 shadow-xs'
+                      : 'text-[#C8B3D8] hover:text-white border border-transparent'
                   }`}
                 >
                   Grant 15 Tokens ($5)
@@ -300,7 +300,7 @@ export function BillingWebhooksView({
             )}
           </div>
 
-          <pre className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-[11px] font-mono text-slate-700 overflow-x-auto">
+          <pre className="rounded-lg border border-[#461B63] bg-[#160422] p-3 text-[11px] font-mono text-[#E4D5F2] overflow-x-auto">
             {JSON.stringify(samplePayload, null, 2)}
           </pre>
 
@@ -308,56 +308,56 @@ export function BillingWebhooksView({
             type="button"
             disabled={testingWebhook}
             onClick={handleDispatchWebhook}
-            className="flex items-center gap-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
+            className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-[#F2DC92] via-[#DBB754] to-[#BD8E2A] hover:from-[#F8E6A6] hover:via-[#E5C261] hover:to-[#CA9A34] px-4 py-2 text-xs font-bold text-[#1A0526] transition-all whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
           >
             <Send className="h-3.5 w-3.5" />
             <span>{testingWebhook ? 'Dispatching...' : 'Send Test Webhook Event'}</span>
           </button>
 
           {lastWebhookResponse && (
-            <pre className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-[11px] font-mono text-emerald-800 overflow-x-auto max-h-44">
+            <pre className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 p-3 text-[11px] font-mono text-emerald-300 overflow-x-auto max-h-44">
               {lastWebhookResponse}
             </pre>
           )}
         </div>
 
         {/* Persisted Billing Events */}
-        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
-          <div className="border-b border-slate-200 px-5 py-4">
-            <h2 className="text-sm font-semibold text-slate-900">
+        <div className="rounded-xl border border-[#4E216B] bg-[#220833]/95 overflow-hidden shadow-sm">
+          <div className="border-b border-[#461B63] px-5 py-4">
+            <h2 className="text-sm font-semibold text-white">
               Billing Event Log (SQLite)
             </h2>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                <tr className="border-b border-[#461B63] bg-[#1A0529] text-[11px] font-semibold text-[#BFA9D1]">
                   <th className="py-2.5 px-4">Provider</th>
                   <th className="py-2.5 px-4">Event</th>
                   <th className="py-2.5 px-4">Tier</th>
                   <th className="py-2.5 px-4 text-right">Amount</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 text-xs font-mono tabular-nums">
+              <tbody className="divide-y divide-[#3D1557] text-xs font-mono tabular-nums">
                 {events.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-10 text-center font-sans text-slate-500">
+                    <td colSpan={4} className="py-10 text-center font-sans text-[#BFA9D1]">
                       No billing events logged yet. Complete a sandbox checkout or send a test webhook.
                     </td>
                   </tr>
                 ) : (
                   events.map((evt) => (
-                    <tr key={evt.id} className="hover:bg-slate-50">
-                      <td className="py-2.5 px-4 text-slate-800">
+                    <tr key={evt.id} className="hover:bg-[#2E0D44]/70">
+                      <td className="py-2.5 px-4 text-white">
                         {evt.provider}
                       </td>
-                      <td className="py-2.5 px-4 text-slate-600">
+                      <td className="py-2.5 px-4 text-[#C8B3D8]">
                         {evt.event_type}
                       </td>
-                      <td className="py-2.5 px-4 text-[#2563EB]">
+                      <td className="py-2.5 px-4 text-[#F4DA8C]">
                         {evt.plan_granted}
                       </td>
-                      <td className="py-2.5 px-4 text-right text-slate-900">
+                      <td className="py-2.5 px-4 text-right text-white">
                         ${(evt.amount_cents / 100).toFixed(2)}
                       </td>
                     </tr>

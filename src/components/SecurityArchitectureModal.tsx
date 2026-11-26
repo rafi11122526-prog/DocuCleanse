@@ -75,7 +75,7 @@ export function SecurityArchitectureModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C0214]/80 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="security-brief-title"
@@ -83,15 +83,15 @@ export function SecurityArchitectureModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[88vh] w-full max-w-3xl flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
-        {/* Header with Royal Violet/Gold Executive Accent */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 bg-gradient-to-r from-violet-950 via-indigo-950 to-slate-900 px-6 py-4 text-white">
+      <div className="flex max-h-[88vh] w-full max-w-3xl flex-col rounded-2xl border border-[#D9B65B]/40 bg-[#200633] shadow-2xl overflow-hidden text-[#FBF7FF]">
+        {/* Header with Imperial Plum & Brushed Gold Accent */}
+        <div className="flex items-start justify-between gap-4 border-b border-[#4E216B] bg-gradient-to-r from-[#360E52] via-[#4D1475] to-[#28093E] px-6 py-4 text-white">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-amber-400/40 bg-violet-900/80">
-              <ShieldCheck className="h-5 w-5 text-amber-300" />
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#D9B65B]/55 bg-[#26093A]">
+              <ShieldCheck className="h-5 w-5 text-[#F4DA8C]" />
             </div>
             <div className="min-w-0">
-              <div className="text-[10px] font-semibold uppercase tracking-widest text-amber-300">
+              <div className="text-[10px] font-semibold uppercase tracking-widest text-[#F4DA8C]">
                 Enterprise Privacy Shield · 1-Pager Brief
               </div>
               <h2
@@ -100,7 +100,7 @@ export function SecurityArchitectureModal({
               >
                 Security &amp; Compliance Brief
               </h2>
-              <p className="mt-0.5 text-xs text-slate-300">
+              <p className="mt-0.5 text-xs text-[#D8C5E8]">
                 Rafi Digital Studio · Volatile RAM Processing, SHA-256 Source Integrity &amp; Zero LLM Training
               </p>
             </div>
@@ -109,7 +109,7 @@ export function SecurityArchitectureModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+            className="rounded-lg p-1.5 text-[#D8C5E8] hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
             aria-label="Close Security & Compliance Brief"
           >
             <X className="h-5 w-5" />
@@ -120,30 +120,30 @@ export function SecurityArchitectureModal({
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
           {/* 4 Core Security Pillars */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                <Cpu className="h-4 w-4 text-[#2563EB] shrink-0" />
+            <div className="rounded-xl border border-[#4E216B] bg-[#1A0529] p-4 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                <Cpu className="h-4 w-4 text-[#E6C875] shrink-0" />
                 <span>1. Ephemeral In-Memory RAM Processing</span>
               </div>
-              <p className="text-xs leading-relaxed text-slate-600">
+              <p className="text-xs leading-relaxed text-[#C8B3D8]">
                 Multipart uploads are ingested strictly into volatile RAM buffers via{' '}
-                <code className="font-mono text-[11px] text-slate-800">
+                <code className="font-mono text-[11px] text-[#F4DA8C]">
                   multer.memoryStorage()
                 </code>
-                . Raw files never touch <code className="font-mono text-[11px]">/tmp</code> or local
+                . Raw files never touch <code className="font-mono text-[11px] text-[#F4DA8C]">/tmp</code> or local
                 disk, and buffers are deterministically zeroized (
-                <code className="font-mono text-[11px]">buffer.fill(0)</code>) inside a{' '}
-                <code className="font-mono text-[11px]">try/finally</code> block immediately after
+                <code className="font-mono text-[11px] text-[#F4DA8C]">buffer.fill(0)</code>) inside a{' '}
+                <code className="font-mono text-[11px] text-[#F4DA8C]">try/finally</code> block immediately after
                 parsing or error.
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                <DatabaseZap className="h-4 w-4 text-emerald-600 shrink-0" />
+            <div className="rounded-xl border border-[#4E216B] bg-[#1A0529] p-4 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                <DatabaseZap className="h-4 w-4 text-emerald-400 shrink-0" />
                 <span>2. Zero Permanent Raw File Persistence</span>
               </div>
-              <p className="text-xs leading-relaxed text-slate-600">
+              <p className="text-xs leading-relaxed text-[#C8B3D8]">
                 Client spreadsheets, ledgers, and receipt images are never persisted to S3 buckets,
                 third-party file hosts, or unencrypted disk directories. All cleaning, schema
                 reconciliation, and XLSX/PDF export generation executes transiently in memory for
@@ -151,12 +151,12 @@ export function SecurityArchitectureModal({
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                <Lock className="h-4 w-4 text-violet-800 shrink-0" />
+            <div className="rounded-xl border border-[#4E216B] bg-[#1A0529] p-4 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                <Lock className="h-4 w-4 text-fuchsia-400 shrink-0" />
                 <span>3. Zero External LLM Model Training</span>
               </div>
-              <p className="text-xs leading-relaxed text-slate-600">
+              <p className="text-xs leading-relaxed text-[#C8B3D8]">
                 Uploaded client files are strictly excluded from training, fine-tuning, or
                 evaluating external foundation models. Core tabular reconciliation—dates,
                 multi-currency ISO-4217 extraction, formula error repair, and checksum validation—runs
@@ -164,45 +164,45 @@ export function SecurityArchitectureModal({
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                <Fingerprint className="h-4 w-4 text-[#D97706] shrink-0" />
+            <div className="rounded-xl border border-[#4E216B] bg-[#1A0529] p-4 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                <Fingerprint className="h-4 w-4 text-[#F5C451] shrink-0" />
                 <span>4. Cryptographic SHA-256 Ledger Integrity</span>
               </div>
-              <p className="text-xs leading-relaxed text-slate-600">
+              <p className="text-xs leading-relaxed text-[#C8B3D8]">
                 Every uploaded file is hashed via SHA-256 over its exact raw byte stream prior to
                 parsing. The full 64-character digest, UTC timestamp, row verification checksum, and
                 confidence score propagate identically into the UI, HTTP headers (
-                <code className="font-mono text-[11px]">X-DocuCleanse-SHA256</code>), XLSX{' '}
-                <code className="font-mono text-[11px]">Audit_Metadata</code>, and PDF Pre-Audit
+                <code className="font-mono text-[11px] text-[#F4DA8C]">X-DocuCleanse-SHA256</code>), XLSX{' '}
+                <code className="font-mono text-[11px] text-[#F4DA8C]">Audit_Metadata</code>, and PDF Pre-Audit
                 Processing Reports.
               </p>
             </div>
           </div>
 
           {/* Export & Multi-Currency Audit Standards */}
-          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-              <FileCheck2 className="h-4 w-4 text-[#2563EB] shrink-0" />
+          <div className="rounded-xl border border-[#4E216B] bg-[#280A3E] p-4 space-y-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-white">
+              <FileCheck2 className="h-4 w-4 text-[#E6C875] shrink-0" />
               <span>Accounting Precision &amp; Deliverable Verification Controls</span>
             </div>
-            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-xs text-slate-600 list-disc pl-4">
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-xs text-[#C8B3D8] list-disc pl-4">
               <li>
                 Mixed-currency ledgers display explicit{' '}
-                <strong className="text-slate-800">
+                <strong className="text-white">
                   Unconverted Multi-Currency Face Value
                 </strong>{' '}
                 disclosures alongside isolated ISO-4217 currency subtotals.
               </li>
               <li>
-                <strong className="text-slate-800">Export XLSX</strong> writes
+                <strong className="text-white">Export XLSX</strong> writes
                 typed numeric cells, native currency formats, and live Excel formulas (
-                <code className="font-mono text-[11px]">=Qty*Price</code>,{' '}
-                <code className="font-mono text-[11px]">=SUM</code>,{' '}
-                <code className="font-mono text-[11px]">=SUMIFS</code>).
+                <code className="font-mono text-[11px] text-[#F4DA8C]">=Qty*Price</code>,{' '}
+                <code className="font-mono text-[11px] text-[#F4DA8C]">=SUM</code>,{' '}
+                <code className="font-mono text-[11px] text-[#F4DA8C]">=SUMIFS</code>).
               </li>
               <li>
-                <strong className="text-slate-800">
+                <strong className="text-white">
                   Pre-Audit Processing Report
                 </strong>{' '}
                 embeds the verbatim 64-character SHA-256 digest, UTC timestamp, row checksums, and
@@ -210,7 +210,7 @@ export function SecurityArchitectureModal({
               </li>
               <li>
                 Billing &amp; PCI-DSS card handling is delegated exclusively to{' '}
-                <strong className="text-slate-800">Paddle Billing</strong>{' '}
+                <strong className="text-white">Paddle Billing</strong>{' '}
                 (Merchant of Record) with HMAC SHA-256 webhook verification.
               </li>
             </ul>
@@ -218,17 +218,17 @@ export function SecurityArchitectureModal({
 
           {/* Active Session Live Verification Proof (shown when a dataset is open) */}
           {activeJob && activeMeta && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2">
+            <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-4 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-emerald-900">
+                <span className="text-xs font-semibold text-emerald-300">
                   Live Active Document Cryptographic Proof — {activeJob.fileName}
                 </span>
-                <span className="font-mono text-[11px] font-semibold text-emerald-700 tabular-nums">
+                <span className="font-mono text-[11px] font-semibold text-emerald-200 tabular-nums">
                   {activeMeta.rowsIngested} Ingested / {activeMeta.rowsCleaned} Cleaned ·{' '}
                   {activeMeta.reconciliationConfidenceScore.toFixed(1)}% Cleaned
                 </span>
               </div>
-              <div className="font-mono text-[11px] text-slate-700 break-all bg-white rounded-lg border border-emerald-200 px-3 py-2">
+              <div className="font-mono text-[11px] text-[#F4DA8C] break-all bg-[#160422] rounded-lg border border-emerald-400/25 px-3 py-2">
                 SHA-256: {activeMeta.fileHashSha256}
               </div>
             </div>
@@ -236,19 +236,19 @@ export function SecurityArchitectureModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-6 py-3.5">
-          <span className="text-[11px] text-slate-500">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#461B63] bg-[#1A0529] px-6 py-3.5">
+          <span className="text-[11px] text-[#A589BE]">
             Rafi Digital Studio · Security Contact: ru2275353@gmail.com
           </span>
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={handleCopyBrief}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#5A297A] bg-[#290B3D] px-3.5 py-2 text-xs font-medium text-[#F5ECFF] hover:bg-[#381252] transition-colors cursor-pointer"
             >
               {copied ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
                   <span>Copied Brief</span>
                 </>
               ) : (
@@ -261,7 +261,7 @@ export function SecurityArchitectureModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg bg-[#2563EB] hover:bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
+              className="rounded-lg bg-gradient-to-r from-[#F2DC92] via-[#DBB754] to-[#BD8E2A] hover:from-[#F8E6A6] hover:via-[#E5C261] hover:to-[#CA9A34] px-4 py-2 text-xs font-bold text-[#1A0526] transition-colors cursor-pointer"
             >
               Close
             </button>
