@@ -203,15 +203,52 @@ async function startServer() {
     res.json({ job });
   });
 
+  // Helper: honor user-selected excluded duplicate rows (?excludeRows=3,7 or body.excludeRows)
+  const applyExcludedRowsForExport = (
+    job: NonNullable<ReturnType<typeof getJobById>>,
+    rawExclude: unknown
+  ) => {
+    const excludedSet = new Set<number>();
+    if (Array.isArray(rawExclude)) {
+      for (const item of rawExclude) {
+        const n = Number(item);
+        if (Number.isInteger(n) && n >= 0) excludedSet.add(n);
+      }
+    } else if (typeof rawExclude === 'string' && rawExclude.trim().length > 0) {
+      for (const token of rawExclude.split(',')) {
+        const n = Number(token.trim());
+        if (Number.isInteger(n) && n >= 0) excludedSet.add(n);
+      }
+    }
+    if (excludedSet.size === 0) return job;
+
+    const filteredCleanedRows = job.cleanedRows.filter((_, idx) => !excludedSet.has(idx));
+    const filteredRawRows = job.rawRows.filter((_, idx) => !excludedSet.has(idx));
+    return {
+      ...job,
+      rawRows: filteredRawRows,
+      cleanedRows: filteredCleanedRows,
+      rowCount: filteredCleanedRows.length,
+      auditMetadata: job.auditMetadata
+        ? {
+            ...job.auditMetadata,
+            rowsCleaned: filteredCleanedRows.length,
+          }
+        : undefined,
+    };
+  };
+
   // Direct POST Pro export endpoints strictly guarded by requireProExport (HTTP 402 for Free users)
   app.post('/api/export/xlsx', requireProExport, async (req: GuardedRequest, res) => {
     try {
-      const jobId = String((req.body as { jobId?: string } | undefined)?.jobId || '').trim();
-      const job = jobId ? getJobById(jobId) : null;
-      if (!job) {
+      const body = req.body as { jobId?: string; excludeRows?: unknown } | undefined;
+      const jobId = String(body?.jobId || '').trim();
+      const rawJob = jobId ? getJobById(jobId) : null;
+      if (!rawJob) {
         res.status(404).json({ error: 'Clean job not found.' });
         return;
       }
+      const job = applyExcludedRowsForExport(rawJob, body?.excludeRows ?? req.query.excludeRows);
       const baseName = path
         .basename(job.fileName, path.extname(job.fileName))
         .replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -238,12 +275,14 @@ async function startServer() {
 
   app.post('/api/export/pdf', requireProExport, async (req: GuardedRequest, res) => {
     try {
-      const jobId = String((req.body as { jobId?: string } | undefined)?.jobId || '').trim();
-      const job = jobId ? getJobById(jobId) : null;
-      if (!job) {
+      const body = req.body as { jobId?: string; excludeRows?: unknown } | undefined;
+      const jobId = String(body?.jobId || '').trim();
+      const rawJob = jobId ? getJobById(jobId) : null;
+      if (!rawJob) {
         res.status(404).json({ error: 'Clean job not found.' });
         return;
       }
+      const job = applyExcludedRowsForExport(rawJob, body?.excludeRows ?? req.query.excludeRows);
       const baseName = path
         .basename(job.fileName, path.extname(job.fileName))
         .replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -272,11 +311,12 @@ async function startServer() {
   app.get('/api/export/:jobId/certificate', requireProExport, async (req: GuardedRequest, res) => {
     try {
       const userId = req.docuUserId!;
-      const job = getJobById(String(req.params.jobId));
-      if (!job) {
+      const rawJob = getJobById(String(req.params.jobId));
+      if (!rawJob) {
         res.status(404).json({ error: 'Clean job not found.' });
         return;
       }
+      const job = applyExcludedRowsForExport(rawJob, req.query.excludeRows);
 
       const baseName = path
         .basename(job.fileName, path.extname(job.fileName))
@@ -317,12 +357,13 @@ async function startServer() {
     try {
       const jobId = String(req.params.jobId);
       const format = String(req.params.format).toLowerCase();
-      const job = getJobById(jobId);
+      const rawJob = getJobById(jobId);
 
-      if (!job) {
+      if (!rawJob) {
         res.status(404).json({ error: 'Clean job not found.' });
         return;
       }
+      const job = applyExcludedRowsForExport(rawJob, req.query.excludeRows);
 
       const baseName = path.basename(job.fileName, path.extname(job.fileName)).replace(/[^a-zA-Z0-9_-]/g, '_');
 

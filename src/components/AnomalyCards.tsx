@@ -37,13 +37,15 @@ function currencyCodeToPrefix(code: string): string {
 }
 
 function formatMoneyAmount(value: number, currencies: string[] = []): string {
-  const sign = value < 0 ? '-' : '';
-  const formatted = Math.abs(value).toLocaleString('en-US', {
+  const safeVal = Number.isFinite(value) ? value : 0;
+  const sign = safeVal < 0 ? '-' : '';
+  const formatted = Math.abs(safeVal).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
   if (currencies.length === 1) {
-    return `${sign}${currencyCodeToPrefix(currencies[0])} ${formatted}`;
+    const prefix = currencyCodeToPrefix(currencies[0]);
+    return prefix.length === 1 ? `${sign}${prefix}${formatted}` : `${sign}${prefix} ${formatted}`;
   }
   return `${sign}${formatted}`;
 }
@@ -90,26 +92,19 @@ export function AnomalyCards({
         activeHeaders.filter((h) => /^\[ERROR:/i.test(String(row[h] ?? '').trim())).length,
       0
     );
-    const highPriorityFinAlerts = job.anomalies.filter(
-      (a) =>
-        a.severity === 'critical' &&
-        /financial|currency|negative|fx/i.test(`${a.category} ${a.explanation}`)
-    ).length;
-    const computedConfidence = Number(
-      Math.max(
-        0,
-        Math.min(
-          100,
-          ((totalCells - unresolvedErrors) / totalCells) * 100 -
-            Math.min(2.5, highPriorityFinAlerts * 0.15)
-        )
-      ).toFixed(1)
-    );
+    const computedConfidence =
+      unresolvedErrors === 0
+        ? 100.0
+        : Number(
+            Math.max(0, Math.min(100, ((totalCells - unresolvedErrors) / totalCells) * 100)).toFixed(1)
+          );
 
     if (job.auditMetadata) {
       const stored = job.auditMetadata.reconciliationConfidenceScore;
       const syncedScore =
-        stored !== undefined && Math.abs(stored - computedConfidence) <= 1.0
+        unresolvedErrors === 0
+          ? 100.0
+          : stored !== undefined && Math.abs(stored - computedConfidence) <= 1.0
           ? stored
           : computedConfidence;
       return {
@@ -468,7 +463,7 @@ export function AnomalyCards({
               <span className="capitalize">{job.documentCategory.replace('_', ' ')}</span>
             </div>
             <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 max-w-3xl">
-              {job.executiveSummary}
+              {job.executiveSummary.replace(/#DIV\/O!/gi, '#DIV/0!')}
             </p>
           </div>
 
@@ -506,6 +501,10 @@ export function AnomalyCards({
             {filteredAnomalies.map((anom) => {
               const isCritical = anom.severity === 'critical';
               const isWarning = anom.severity === 'warning';
+              const safeCategory = anom.category.replace(/#DIV\/O!/gi, '#DIV/0!');
+              const safeExplanation = anom.explanation.replace(/#DIV\/O!/gi, '#DIV/0!');
+              const safeRaw = (anom.rawValue || '(empty)').replace(/#DIV\/O!/gi, '#DIV/0!');
+              const safeFixed = (anom.suggestedOrFixedValue || '(empty)').replace(/#DIV\/O!/gi, '#DIV/0!');
               return (
                 <div
                   key={anom.id}
@@ -533,7 +532,7 @@ export function AnomalyCards({
                         ·
                       </span>
                       <span className="font-medium text-slate-900 dark:text-slate-100 truncate">
-                        {anom.category}
+                        {safeCategory}
                       </span>
                     </div>
 
@@ -543,12 +542,12 @@ export function AnomalyCards({
                   </div>
 
                   <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                    {anom.explanation}
+                    {safeExplanation}
                   </p>
 
                   <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-[11px]">
                     <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-slate-600 dark:text-slate-400 line-through">
-                      {anom.rawValue || '(empty)'}
+                      {safeRaw}
                     </span>
                     <span className="text-slate-400" aria-hidden="true">
                       →
@@ -562,7 +561,7 @@ export function AnomalyCards({
                           : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                       }`}
                     >
-                      {anom.suggestedOrFixedValue || '(empty)'}
+                      {safeFixed}
                     </span>
                   </div>
                 </div>

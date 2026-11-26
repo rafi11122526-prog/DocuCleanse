@@ -42,7 +42,7 @@ export function extractSampleRows(
   return rows.slice(0, Math.min(rows.length, sampleSize));
 }
 
-const FORMULA_ERROR_REGEX = /^=?#(REF!|DIV\/0!|VALUE!|NAME\?|N\/A|NUM!|NULL!|SPILL!|CALC!)$/i;
+const FORMULA_ERROR_REGEX = /^=?#(REF!|DIV\/0!|VALUE!|NAME\?|N\/A!?|NUM!|NULL!|SPILL!|CALC!)$/i;
 
 function normalizeHeaderName(raw: string, fallbackIndex: number): string {
   const trimmed = String(raw ?? '').trim();

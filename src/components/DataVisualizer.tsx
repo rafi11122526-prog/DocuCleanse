@@ -31,8 +31,63 @@ interface AggregatedDatum {
 
 interface TrendPoint {
   date: string;
+  timestamp: number;
+  displayDate: string;
+  shortDate: string;
   value: number;
   count: number;
+}
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+
+function parseTrendDateInfo(raw: string): {
+  iso: string;
+  timestamp: number;
+  displayDate: string;
+  shortDate: string;
+} | null {
+  const s = raw.trim();
+  if (!s) return null;
+
+  let year: number | null = null;
+  let month: number | null = null;
+  let day: number | null = null;
+
+  const isoMatch = s.match(/^(\d{4})[./-](\d{1,2})[./-](\d{1,2})/);
+  if (isoMatch) {
+    year = Number(isoMatch[1]);
+    month = Number(isoMatch[2]);
+    day = Number(isoMatch[3]);
+  } else {
+    const mdyMatch = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
+    if (mdyMatch) {
+      const p1 = Number(mdyMatch[1]);
+      const p2 = Number(mdyMatch[2]);
+      year = mdyMatch[3].length === 2 ? 2000 + Number(mdyMatch[3]) : Number(mdyMatch[3]);
+      if (p1 > 12 && p2 <= 12) {
+        day = p1;
+        month = p2;
+      } else {
+        month = p1;
+        day = p2;
+      }
+    }
+  }
+
+  if (year === null || month === null || day === null || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+
+  const timestamp = Date.UTC(year, month - 1, day);
+  const iso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  const mon = SHORT_MONTHS[month - 1];
+  const dayStr = String(day).padStart(2, '0');
+  return {
+    iso,
+    timestamp,
+    displayDate: `${mon} ${dayStr}, ${year}`,
+    shortDate: `${mon} ${dayStr}`,
+  };
 }
 
 const SERIES_PALETTE = [
@@ -117,13 +172,15 @@ function parseNumericValue(raw: string | undefined): number | null {
 }
 
 function formatExecutiveCurrency(val: number, currencies: string[] = []): string {
-  const sign = val < 0 ? '-' : '';
-  const absFormatted = Math.abs(val).toLocaleString('en-US', {
+  const safeVal = Number.isFinite(val) ? val : 0;
+  const sign = safeVal < 0 ? '-' : '';
+  const absFormatted = Math.abs(safeVal).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
   if (currencies.length === 1) {
-    return `${sign}${currencyCodeToDisplayPrefix(currencies[0])} ${absFormatted}`;
+    const prefix = currencyCodeToDisplayPrefix(currencies[0]);
+    return prefix.length === 1 ? `${sign}${prefix}${absFormatted}` : `${sign}${prefix} ${absFormatted}`;
   }
   return `${sign}${absFormatted}`;
 }
@@ -161,13 +218,15 @@ function formatMetricValue(
     return Math.round(val).toLocaleString('en-US');
   }
   if (isCurrency) {
-    const sign = val < 0 ? '-' : '';
-    const absFormatted = Math.abs(val).toLocaleString('en-US', {
-      minimumFractionDigits: Math.abs(val) >= 1000 ? 0 : 2,
+    const safeVal = Number.isFinite(val) ? val : 0;
+    const sign = safeVal < 0 ? '-' : '';
+    const absFormatted = Math.abs(safeVal).toLocaleString('en-US', {
+      minimumFractionDigits: Math.abs(safeVal) >= 1000 ? 0 : 2,
       maximumFractionDigits: 2,
     });
     if (currencies.length === 1) {
-      return `${sign}${currencyCodeToDisplayPrefix(currencies[0])} ${absFormatted}`;
+      const prefix = currencyCodeToDisplayPrefix(currencies[0]);
+      return prefix.length === 1 ? `${sign}${prefix}${absFormatted}` : `${sign}${prefix} ${absFormatted}`;
     }
     return `${sign}${absFormatted}`;
   }
@@ -598,21 +657,17 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
           .length,
       0
     );
-    const highPriorityFinAlerts = job.anomalies.filter(
-      (a) =>
-        a.severity === 'critical' &&
-        /financial|currency|negative|fx/i.test(`${a.category} ${a.explanation}`)
-    ).length;
-    const criticalPenalty = Math.min(2.5, highPriorityFinAlerts * 0.15);
-    const computedConfidence = Number(
-      Math.max(
-        0,
-        Math.min(100, ((totalCells - unresolvedCount) / totalCells) * 100 - criticalPenalty)
-      ).toFixed(1)
-    );
+    const computedConfidence =
+      unresolvedCount === 0
+        ? 100.0
+        : Number(
+            Math.max(0, Math.min(100, ((totalCells - unresolvedCount) / totalCells) * 100)).toFixed(1)
+          );
     const storedScore = job.auditMetadata?.reconciliationConfidenceScore;
     const confidenceScore =
-      storedScore !== undefined && Math.abs(storedScore - computedConfidence) <= 1.0
+      unresolvedCount === 0
+        ? 100.0
+        : storedScore !== undefined && Math.abs(storedScore - computedConfidence) <= 1.0
         ? storedScore
         : computedConfidence;
 
@@ -750,29 +805,40 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
     [groupedData]
   );
 
-  // Chronological Trend data
+  // Chronological Trend data (strictly sorted by parsed UTC timestamp)
   const activeDateCol = detectedSchema.dateCols[0] || '';
   const trendData = useMemo<TrendPoint[]>(() => {
     if (!activeDateCol) return [];
-    const buckets = new Map<string, { sum: number; count: number }>();
+    const buckets = new Map<
+      string,
+      { timestamp: number; displayDate: string; shortDate: string; sum: number; count: number }
+    >();
 
     for (const row of job.cleanedRows) {
-      const dt = String(row[activeDateCol] ?? '').trim();
-      if (!/^\d{4}-\d{2}-\d{2}/.test(dt)) continue;
-      const dateKey = dt.slice(0, 10);
-      const entry = buckets.get(dateKey) || { sum: 0, count: 0 };
+      const dtInfo = parseTrendDateInfo(String(row[activeDateCol] ?? ''));
+      if (!dtInfo) continue;
+      const entry = buckets.get(dtInfo.iso) || {
+        timestamp: dtInfo.timestamp,
+        displayDate: dtInfo.displayDate,
+        shortDate: dtInfo.shortDate,
+        sum: 0,
+        count: 0,
+      };
       entry.count += 1;
       if (effectiveAggregation !== 'count' && effectiveNumeric) {
         const num = parseNumericValue(row[effectiveNumeric]);
         if (num !== null) entry.sum += num;
       }
-      buckets.set(dateKey, entry);
+      buckets.set(dtInfo.iso, entry);
     }
 
     return Array.from(buckets.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
+      .sort(([, a], [, b]) => a.timestamp - b.timestamp)
       .map(([date, stats]) => ({
         date,
+        timestamp: stats.timestamp,
+        displayDate: stats.displayDate,
+        shortDate: stats.shortDate,
         count: stats.count,
         value: Number(
           (effectiveAggregation === 'count'
@@ -1564,59 +1630,119 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
                   </span>
                   {hoveredIndex !== null && trendData[hoveredIndex] && (
                     <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                      {trendData[hoveredIndex].date} ·{' '}
+                      {trendData[hoveredIndex].displayDate} ({trendData[hoveredIndex].date}) ·{' '}
                       {formatMetricValue(
                         trendData[hoveredIndex].value,
                         isCurrencyMetric,
                         effectiveAggregation,
                         executiveKpis.currencies
                       )}{' '}
-                      ({trendData[hoveredIndex].count} rows)
+                      ({trendData[hoveredIndex].count} row{trendData[hoveredIndex].count === 1 ? '' : 's'})
                     </span>
                   )}
                 </div>
 
                 {(() => {
                   const W = 760;
-                  const H = 220;
-                  const padL = 58;
-                  const padR = 20;
-                  const padT = 18;
-                  const padB = 34;
+                  const H = 264;
+                  const padL = 72;
+                  const padR = 26;
+                  const padT = 26;
+                  const padB = 52;
                   const plotW = W - padL - padR;
                   const plotH = H - padT - padB;
 
                   const values = trendData.map((p) => p.value);
-                  const minVal = Math.min(0, ...values);
-                  const maxVal = Math.max(...values, 1);
+                  const rawMin = Math.min(...values);
+                  const rawMax = Math.max(...values);
+                  const rawRange = Math.max(1, rawMax - rawMin);
+                  const hasNegative = rawMin < 0;
+
+                  // Add generous bottom Y-axis padding for negative values so points like -$34.60
+                  // never collide with X-axis date labels.
+                  const minVal = hasNegative
+                    ? rawMin - Math.max(rawRange * 0.25, Math.abs(rawMin) * 0.45)
+                    : 0;
+                  const maxVal =
+                    rawMax > 0
+                      ? rawMax + rawRange * 0.14
+                      : Math.max(1, rawRange * 0.2);
                   const span = maxVal - minVal || 1;
+
+                  const valueToY = (v: number) =>
+                    padT + plotH - ((v - minVal) / span) * plotH;
+
+                  const yZero = Math.max(padT, Math.min(padT + plotH, valueToY(0)));
 
                   const coords = trendData.map((pt, i) => {
                     const x =
                       trendData.length === 1
                         ? padL + plotW / 2
                         : padL + (i / (trendData.length - 1)) * plotW;
-                    const y = padT + plotH - ((pt.value - minVal) / span) * plotH;
+                    const y = valueToY(pt.value);
                     return { ...pt, x, y };
                   });
 
                   const linePath = coords
                     .map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x} ${c.y}`)
                     .join(' ');
-                  const areaPath = `${linePath} L ${coords[coords.length - 1].x} ${
-                    padT + plotH
-                  } L ${coords[0].x} ${padT + plotH} Z`;
+                  const areaPath = `${linePath} L ${coords[coords.length - 1].x} ${yZero} L ${coords[0].x} ${yZero} Z`;
 
-                  const ticks = [0, 0.5, 1].map((t) => ({
-                    val: minVal + t * span,
-                    y: padT + plotH - t * plotH,
-                  }));
+                  const tickFractions = hasNegative ? [0, 0.33, 0.67, 1] : [0, 0.5, 1];
+                  const ticks = tickFractions.map((t) => {
+                    const val = minVal + t * span;
+                    return { val, y: valueToY(val) };
+                  });
+
+                  // Compute non-overlapping X-axis labels based on horizontal pixel spacing
+                  const minLabelGapPx = 74;
+                  const labelIndices = new Set<number>();
+                  let lastLabelX = -Infinity;
+                  coords.forEach((pt, idx) => {
+                    if (idx === 0) {
+                      labelIndices.add(0);
+                      lastLabelX = pt.x;
+                      return;
+                    }
+                    if (idx === coords.length - 1) {
+                      // Always show final date label unless it collides closely with previous
+                      if (pt.x - lastLabelX < minLabelGapPx * 0.65 && labelIndices.size > 1) {
+                        const prev = Array.from(labelIndices).pop();
+                        if (prev !== undefined && prev !== 0) labelIndices.delete(prev);
+                      }
+                      labelIndices.add(idx);
+                      return;
+                    }
+                    if (pt.x - lastLabelX >= minLabelGapPx) {
+                      labelIndices.add(idx);
+                      lastLabelX = pt.x;
+                    }
+                  });
+
+                  const uniqueYears = new Set(trendData.map((pt) => pt.date.slice(0, 4)));
+                  const showYearInAxis = uniqueYears.size > 1;
+
+                  const hoveredPt = hoveredIndex !== null ? coords[hoveredIndex] : null;
+                  const tooltipW = 204;
+                  const tooltipH = 44;
+                  const tooltipX = hoveredPt
+                    ? Math.max(
+                        padL + 4,
+                        Math.min(W - padR - tooltipW - 4, hoveredPt.x - tooltipW / 2)
+                      )
+                    : 0;
+                  const placeTooltipBelow = hoveredPt ? hoveredPt.y < padT + tooltipH + 14 : false;
+                  const tooltipY = hoveredPt
+                    ? placeTooltipBelow
+                      ? Math.min(padT + plotH - tooltipH, hoveredPt.y + 12)
+                      : hoveredPt.y - tooltipH - 12
+                    : 0;
 
                   return (
                     <div className="w-full overflow-x-auto">
                       <svg
                         viewBox={`0 0 ${W} ${H}`}
-                        className={`w-full min-w-[520px] ${isBoardMode ? 'h-80' : 'h-56'}`}
+                        className={`w-full min-w-[540px] ${isBoardMode ? 'h-80' : 'h-64'}`}
                         role="img"
                         aria-label="Chronological trend line chart"
                       >
@@ -1625,7 +1751,7 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
                             <stop
                               offset="0%"
                               stopColor={isBoardMode ? '#38BDF8' : '#2563EB'}
-                              stopOpacity={isBoardMode ? '0.32' : '0.22'}
+                              stopOpacity={isBoardMode ? '0.32' : '0.20'}
                             />
                             <stop
                               offset="100%"
@@ -1663,6 +1789,40 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
                           </g>
                         ))}
 
+                        {/* Distinct $0 Baseline when negative values exist */}
+                        {hasNegative && maxVal > 0 && (
+                          <g>
+                            <line
+                              x1={padL}
+                              x2={W - padR}
+                              y1={yZero}
+                              y2={yZero}
+                              stroke="currentColor"
+                              className="text-slate-400 dark:text-slate-500"
+                              strokeWidth="1"
+                            />
+                            <text
+                              x={W - padR}
+                              y={yZero - 4}
+                              textAnchor="end"
+                              className="fill-slate-400 dark:fill-slate-400 text-[9px] font-mono"
+                            >
+                              0.00 baseline
+                            </text>
+                          </g>
+                        )}
+
+                        {/* X-Axis Baseline separated cleanly below plot area */}
+                        <line
+                          x1={padL}
+                          x2={W - padR}
+                          y1={padT + plotH + 8}
+                          y2={padT + plotH + 8}
+                          stroke="currentColor"
+                          className="text-slate-200 dark:text-slate-800"
+                          strokeWidth="1"
+                        />
+
                         {/* Area + Line */}
                         {coords.length > 1 && (
                           <path d={areaPath} fill="url(#docucleanseTrendFill)" />
@@ -1676,14 +1836,14 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
                           strokeLinejoin="round"
                         />
 
-                        {/* Interactive Nodes & X Labels */}
+                        {/* Interactive Nodes & Non-Overlapping X Labels */}
                         {coords.map((pt, idx) => {
                           const isHovered = hoveredIndex === idx;
-                          const showLabel =
-                            coords.length <= 8 ||
-                            idx === 0 ||
-                            idx === coords.length - 1 ||
-                            idx % Math.ceil(coords.length / 6) === 0;
+                          const isNeg = pt.value < 0;
+                          const showLabel = labelIndices.has(idx);
+                          const xLabelText = showYearInAxis
+                            ? `${pt.shortDate} '${pt.date.slice(2, 4)}`
+                            : pt.shortDate;
 
                           return (
                             <g
@@ -1692,29 +1852,87 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
                               onMouseEnter={() => setHoveredIndex(idx)}
                               onMouseLeave={() => setHoveredIndex(null)}
                             >
+                              {isHovered && (
+                                <line
+                                  x1={pt.x}
+                                  x2={pt.x}
+                                  y1={padT}
+                                  y2={padT + plotH + 8}
+                                  stroke="currentColor"
+                                  className="text-slate-300 dark:text-slate-600"
+                                  strokeDasharray="2 2"
+                                />
+                              )}
                               <circle
                                 cx={pt.x}
                                 cy={pt.y}
                                 r={isHovered ? 6.5 : 4.25}
                                 className={`fill-white dark:fill-slate-950 transition-all duration-150 ${
-                                  isBoardMode ? 'stroke-sky-400' : 'stroke-blue-600'
+                                  isNeg
+                                    ? 'stroke-rose-500'
+                                    : isBoardMode
+                                    ? 'stroke-sky-400'
+                                    : 'stroke-blue-600'
                                 }`}
                                 strokeWidth={isHovered ? 3 : 2}
                               />
-                              <circle cx={pt.x} cy={pt.y} r={14} fill="transparent" />
+                              <circle cx={pt.x} cy={pt.y} r={16} fill="transparent" />
                               {showLabel && (
                                 <text
                                   x={pt.x}
-                                  y={H - 10}
-                                  textAnchor="middle"
+                                  y={H - 14}
+                                  textAnchor={
+                                    idx === 0
+                                      ? 'start'
+                                      : idx === coords.length - 1
+                                      ? 'end'
+                                      : 'middle'
+                                  }
                                   className="fill-slate-500 dark:fill-slate-300 text-[10px] font-mono"
                                 >
-                                  {pt.date.slice(5)}
+                                  {xLabelText}
                                 </text>
                               )}
                             </g>
                           );
                         })}
+
+                        {/* Floating SVG Hover Tooltip with Full ISO & Readable Date */}
+                        {hoveredPt && (
+                          <g className="pointer-events-none">
+                            <rect
+                              x={tooltipX}
+                              y={tooltipY}
+                              width={tooltipW}
+                              height={tooltipH}
+                              rx={6}
+                              className="fill-slate-900 dark:fill-slate-800 stroke-slate-700"
+                              strokeWidth="1"
+                            />
+                            <text
+                              x={tooltipX + 10}
+                              y={tooltipY + 17}
+                              className="fill-slate-300 text-[10px] font-mono"
+                            >
+                              {hoveredPt.displayDate} ({hoveredPt.date})
+                            </text>
+                            <text
+                              x={tooltipX + 10}
+                              y={tooltipY + 34}
+                              className={`text-[11px] font-mono font-semibold ${
+                                hoveredPt.value < 0 ? 'fill-rose-400' : 'fill-emerald-300'
+                              }`}
+                            >
+                              {formatMetricValue(
+                                hoveredPt.value,
+                                isCurrencyMetric,
+                                effectiveAggregation,
+                                executiveKpis.currencies
+                              )}{' '}
+                              · {hoveredPt.count} {hoveredPt.count === 1 ? 'row' : 'rows'}
+                            </text>
+                          </g>
+                        )}
                       </svg>
                     </div>
                   );

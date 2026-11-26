@@ -57,12 +57,17 @@ export default function App() {
   const [jobs, setJobs] = useState<CleanJob[]>([]);
   const [usageLogs, setUsageLogs] = useState<UsageLog[]>([]);
   const [activeJob, setActiveJob] = useState<CleanJob | null>(null);
+  const [excludedRowIndices, setExcludedRowIndices] = useState<Set<number>>(() => new Set());
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingFileName, setProcessingFileName] = useState<string | null>(null);
   const [exportingFormat, setExportingFormat] = useState<string | null>(null);
   const [showDropzone, setShowDropzone] = useState(true);
   const [workspaceView, setWorkspaceView] = useState<'table' | 'charts' | 'split'>('split');
+
+  useEffect(() => {
+    setExcludedRowIndices(new Set());
+  }, [activeJob?.id]);
 
   const [banner, setBanner] = useState<{
     type: 'success' | 'error';
@@ -251,7 +256,11 @@ export default function App() {
 
     setExportingFormat(format);
     try {
-      const { blob, fileName } = await downloadExportFile(targetJob, format);
+      const excludedForExport =
+        activeJob && targetJob.id === activeJob.id
+          ? Array.from(excludedRowIndices).sort((a, b) => a - b)
+          : [];
+      const { blob, fileName } = await downloadExportFile(targetJob, format, excludedForExport);
 
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -264,7 +273,10 @@ export default function App() {
 
       setBanner({
         type: 'success',
-        message: `Downloaded ${fileName}.`,
+        message:
+          excludedForExport.length > 0
+            ? `Downloaded ${fileName} (${excludedForExport.length} duplicate row${excludedForExport.length > 1 ? 's' : ''} excluded).`
+            : `Downloaded ${fileName}.`,
       });
       await fetchAccountState();
     } catch (err) {
@@ -494,6 +506,16 @@ export default function App() {
                         isPro={isPro}
                         onExport={handleExport}
                         exportingFormat={exportingFormat}
+                        excludedRowIndices={excludedRowIndices}
+                        onToggleExcludeRow={(rowIdx) =>
+                          setExcludedRowIndices((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(rowIdx)) next.delete(rowIdx);
+                            else next.add(rowIdx);
+                            return next;
+                          })
+                        }
+                        onSetExcludedRows={(indices) => setExcludedRowIndices(new Set(indices))}
                       />
                     )}
                   </>
