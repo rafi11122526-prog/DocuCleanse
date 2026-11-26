@@ -40,14 +40,6 @@ import {
 import type { CleanJob, PaywallContext, QuotaSnapshot, UsageLog } from './types';
 
 export default function App() {
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('docucleanse_theme');
-      if (saved === 'dark' || saved === 'light') return saved;
-    }
-    return 'light';
-  });
-
   const [activeTab, setActiveTab] = useState<ActiveTab>('workspace');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -90,13 +82,14 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
+    root.classList.remove('dark');
+    root.classList.add('light');
+    try {
+      localStorage.removeItem('docucleanse_theme');
+    } catch {
+      // Ignore storage access errors
     }
-    localStorage.setItem('docucleanse_theme', theme);
-  }, [theme]);
+  }, []);
 
   const fetchAccountState = useCallback(async () => {
     try {
@@ -319,7 +312,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="flex h-screen overflow-hidden bg-slate-50 text-slate-900">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -337,9 +330,7 @@ export default function App() {
           activeFileName={activeJob?.fileName}
           quota={quota}
           isPro={isPro}
-          theme={theme}
           isProcessing={isProcessing}
-          onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
           onNewUpload={() => {
             setActiveJob(null);
             setActiveTab('workspace');
@@ -358,22 +349,22 @@ export default function App() {
               <div
                 className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
                   banner.type === 'error'
-                    ? 'border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-200'
-                    : 'border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
+                    ? 'border-rose-200 bg-rose-50 text-rose-800'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-800'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   {banner.type === 'error' ? (
-                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    <AlertCircle className="h-4 w-4 text-[#E11D48] shrink-0" />
                   ) : (
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
                   )}
                   <span>{banner.message}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setBanner(null)}
-                  className="rounded p-1 hover:bg-black/5 dark:hover:bg-white/10"
+                  className="rounded p-1 hover:bg-black/5 cursor-pointer"
                   aria-label="Dismiss notification"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -417,11 +408,11 @@ export default function App() {
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2.5">
-                          <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                          <h1 className="text-lg font-bold text-slate-900">
                             {activeJob.fileName}
                           </h1>
                           {activeJob.auditMetadata?.processingEngine === 'deterministic' && (
-                            <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
                               <Zap className="h-3 w-3 shrink-0" />
                               <span>
                                 {activeJob.auditMetadata.processingEngineLabel ||
@@ -430,7 +421,7 @@ export default function App() {
                             </span>
                           )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                           <span className="uppercase font-mono">{activeJob.fileType}</span>
                           <span aria-hidden="true">·</span>
                           <span className="capitalize">
@@ -445,7 +436,7 @@ export default function App() {
 
                       <div className="flex flex-wrap items-center gap-3">
                         <div
-                          className="flex items-center gap-1 rounded-lg bg-slate-200/70 dark:bg-slate-800 p-1"
+                          className="flex items-center gap-1 rounded-lg bg-slate-200/70 p-1"
                           role="group"
                           aria-label="Workspace view mode"
                         >
@@ -463,10 +454,10 @@ export default function App() {
                                 key={mode.id}
                                 type="button"
                                 onClick={() => setWorkspaceView(mode.id)}
-                                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                   active
-                                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                                    ? 'bg-white text-slate-900 shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'
                                 }`}
                               >
                                 <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -480,7 +471,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setShowDropzone(true)}
-                            className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                           >
                             Upload Another File
                           </button>

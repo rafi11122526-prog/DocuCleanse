@@ -236,71 +236,71 @@ export function AnomalyCards({
     <section className="space-y-4">
       {/* 4-Column KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="text-xs font-medium text-slate-500">
             {complianceMeta.excludedCount > 0 ? 'Active Reconciled Rows' : 'Rows Processed'}
           </div>
-          <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+          <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-slate-900">
             {complianceMeta.rowsCleaned}
           </div>
-          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <div className="mt-1 text-xs text-slate-600 tabular-nums">
             {complianceMeta.excludedCount > 0
               ? `${complianceMeta.excludedCount} duplicate${complianceMeta.excludedCount > 1 ? 's' : ''} excluded · ${job.cleanedHeaders.length} cols`
               : `${job.cleanedHeaders.length} columns · ${(job.processingMs / 1000).toFixed(2)}s`}
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="text-xs font-medium text-slate-500">
             Cells Normalized
           </div>
-          <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-blue-600 dark:text-blue-400">
+          <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#2563EB]">
             {job.cellDiffs.length}
           </div>
-          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <div className="mt-1 text-xs text-slate-600">
             Dates, currencies, phones &amp; casing
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400">
+        <div className="rounded-xl border border-rose-200 bg-white p-4 shadow-2xs">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#E11D48]">
             <AlertCircle className="h-3.5 w-3.5" />
             <span>Critical &amp; Financial Alerts</span>
           </div>
-          <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+          <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#E11D48]">
             {counts.critical}
           </div>
-          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <div className="mt-1 text-xs text-slate-600">
             Formulas, balances &amp; FX flags
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+        <div className="rounded-xl border border-amber-200 bg-white p-4 shadow-2xs">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#D97706]">
             <AlertTriangle className="h-3.5 w-3.5" />
             <span>Warnings &amp; Duplicates</span>
           </div>
-          <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+          <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#D97706]">
             {counts.warning}
           </div>
-          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <div className="mt-1 text-xs text-slate-600 tabular-nums">
             {counts.fixed} auto-repaired entries
           </div>
         </div>
       </div>
 
       {/* Institutional Audit Trail & Compliance Metadata */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 px-5 py-3">
+      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3">
           <div className="flex items-center gap-2 text-xs min-w-0">
-            <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span className="font-semibold text-slate-900 dark:text-slate-100 text-sm">
+            <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+            <span className="font-semibold text-slate-900 text-sm">
               Institutional Audit Trail &amp; Pre-Audit Compliance
             </span>
-            <span className="text-slate-400 dark:text-slate-600 hidden sm:inline" aria-hidden="true">
+            <span className="text-slate-300 hidden sm:inline" aria-hidden="true">
               ·
             </span>
-            <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate hidden sm:inline">
+            <span className="font-mono text-[11px] text-slate-500 truncate hidden sm:inline">
               Report {job.id}
             </span>
           </div>
@@ -310,15 +310,15 @@ export function AnomalyCards({
               <FileCheck2
                 className={`h-3.5 w-3.5 shrink-0 ${
                   complianceMeta.rowChecksumMatch
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-amber-600 dark:text-amber-400'
+                    ? 'text-emerald-600'
+                    : 'text-[#D97706]'
                 }`}
               />
               <span
                 className={`font-medium ${
                   complianceMeta.rowChecksumMatch
-                    ? 'text-emerald-700 dark:text-emerald-400'
-                    : 'text-amber-700 dark:text-amber-400'
+                    ? 'text-emerald-700'
+                    : 'text-[#D97706]'
                 }`}
               >
                 {complianceMeta.rowChecksumMatch
@@ -332,7 +332,7 @@ export function AnomalyCards({
                 type="button"
                 disabled={exportingFormat !== null && exportingFormat !== undefined}
                 onClick={() => onExport(job.id, 'certificate')}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
                 title={
                   isPro
                     ? 'Download Pre-Audit Processing Report PDF'
@@ -342,7 +342,7 @@ export function AnomalyCards({
                 {isPro ? (
                   <FileSignature className="h-3.5 w-3.5 shrink-0" />
                 ) : (
-                  <Lock className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+                  <Lock className="h-3.5 w-3.5 text-amber-200 shrink-0" />
                 )}
                 <span>
                   {exportingFormat === 'certificate'
@@ -354,18 +354,18 @@ export function AnomalyCards({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-slate-800">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-200">
           {/* File Hash (SHA-256) */}
           <div className="px-5 py-3.5 space-y-1 min-w-0">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span className="text-[11px] font-medium text-slate-500">
                 File Hash (SHA-256)
               </span>
               {hasValidHash && (
                 <button
                   type="button"
                   onClick={handleCopyHash}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2563EB] hover:text-blue-700 transition-colors cursor-pointer"
                   title="Copy full SHA-256 signature"
                 >
                   {copiedHash ? (
@@ -383,27 +383,27 @@ export function AnomalyCards({
               )}
             </div>
             <div
-              className="font-mono text-xs text-slate-900 dark:text-slate-100 truncate tabular-nums"
+              className="font-mono text-xs text-slate-900 truncate tabular-nums"
               title={complianceMeta.fileHashSha256}
             >
               {hasValidHash
                 ? `${complianceMeta.fileHashSha256.slice(0, 16)}…${complianceMeta.fileHashSha256.slice(-12)}`
                 : complianceMeta.fileHashSha256}
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="text-[11px] text-slate-500">
               Cryptographic source integrity
             </div>
           </div>
 
           {/* Audit Timestamp (UTC) */}
           <div className="px-5 py-3.5 space-y-1 min-w-0">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <div className="text-[11px] font-medium text-slate-500">
               Timestamp (UTC)
             </div>
-            <div className="font-mono text-xs font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+            <div className="font-mono text-xs font-medium text-slate-900 tabular-nums">
               {formatDisplayUtc(complianceMeta.timestampUtc)}
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            <div className="text-[11px] text-slate-500 truncate">
               {complianceMeta.detectedCurrencies.length > 0
                 ? `ISO-4217: ${complianceMeta.detectedCurrencies.join(' · ')}`
                 : 'Embedded in CSV, XLSX & PDF'}
@@ -412,14 +412,14 @@ export function AnomalyCards({
 
           {/* Row Verification Checksum */}
           <div className="px-5 py-3.5 space-y-1 min-w-0">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <div className="text-[11px] font-medium text-slate-500">
               Row Verification Checksum
             </div>
-            <div className="font-mono text-xs font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+            <div className="font-mono text-xs font-medium text-slate-900 tabular-nums">
               {complianceMeta.rowsIngested} Ingested / {complianceMeta.rowsCleaned}{' '}
               {complianceMeta.excludedCount > 0 ? 'Active' : 'Cleaned'}
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+            <div className="text-[11px] text-slate-500 tabular-nums">
               Confidence: {complianceMeta.reconciliationConfidenceScore.toFixed(1)}% Cleaned
               {complianceMeta.excludedCount > 0 ? ` · ${complianceMeta.excludedCount} suppressed` : ''}
             </div>
@@ -429,23 +429,23 @@ export function AnomalyCards({
           <div className="px-5 py-3.5 space-y-1 min-w-0">
             {hasFinancialData ? (
               <>
-                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                <div className="text-[11px] font-medium text-slate-500">
                   Reconciled Variance Tracker
                   {complianceMeta.detectedCurrencies.length > 1 && (
-                    <span className="ml-1 text-amber-700 dark:text-amber-400 font-semibold">
+                    <span className="ml-1 text-[#D97706] font-semibold">
                       (Unconverted Face Value)
                     </span>
                   )}
                 </div>
-                <div className="font-mono text-xs font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+                <div className="font-mono text-xs font-medium text-slate-900 tabular-nums">
                   {formatMoneyAmount(complianceMeta.inputSum, complianceMeta.detectedCurrencies)} →{' '}
                   {formatMoneyAmount(complianceMeta.outputSum, complianceMeta.detectedCurrencies)}
                 </div>
                 <div
                   className={`font-mono text-[11px] tabular-nums ${
                     Math.abs(complianceMeta.reconciledVariance) > 0.005
-                      ? 'text-blue-600 dark:text-blue-400 font-medium'
-                      : 'text-emerald-600 dark:text-emerald-400'
+                      ? 'text-[#2563EB] font-medium'
+                      : 'text-emerald-600'
                   }`}
                 >
                   Net delta: {complianceMeta.reconciledVariance >= 0 ? '+' : ''}
@@ -460,13 +460,13 @@ export function AnomalyCards({
               </>
             ) : (
               <>
-                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                <div className="text-[11px] font-medium text-slate-500">
                   Dataset Schema Profile
                 </div>
-                <div className="font-mono text-xs font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+                <div className="font-mono text-xs font-medium text-slate-900 tabular-nums">
                   {job.cleanedHeaders.length} Columns · Non-Financial
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="text-[11px] text-slate-500">
                   Categorical &amp; operational fields only
                 </div>
               </>
@@ -476,22 +476,22 @@ export function AnomalyCards({
       </div>
 
       {/* Executive Summary & Anomaly Audit List */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 px-5 py-4">
+      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div className="space-y-1 min-w-0">
-            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="font-semibold text-slate-900 dark:text-slate-100 text-sm">
+            <div className="flex items-center gap-2 text-xs text-slate-500">
+              <span className="font-semibold text-slate-900 text-sm">
                 Executive Anomaly Log
               </span>
               <span aria-hidden="true">·</span>
               <span className="capitalize">{job.documentCategory.replace('_', ' ')}</span>
             </div>
-            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 max-w-3xl">
+            <p className="text-xs leading-relaxed text-slate-600 max-w-3xl">
               {job.executiveSummary.replace(/#DIV\/O!/gi, '#DIV/0!')}
             </p>
           </div>
 
-          <div className="flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-1 self-start sm:self-center shrink-0">
+          <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 self-start sm:self-center shrink-0">
             {(
               [
                 { id: 'all', label: `All (${job.anomalies.length})` },
@@ -504,10 +504,10 @@ export function AnomalyCards({
                 key={tab.id}
                 type="button"
                 onClick={() => setSeverityFilter(tab.id)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   severityFilter === tab.id
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {tab.label}
@@ -517,11 +517,11 @@ export function AnomalyCards({
         </div>
 
         {filteredAnomalies.length === 0 ? (
-          <div className="px-5 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div className="px-5 py-8 text-center text-sm text-slate-500">
             No anomalies match the selected filter.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:gap-px bg-slate-200 dark:bg-slate-800">
+          <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:gap-px bg-slate-200">
             {filteredAnomalies.map((anom) => {
               const isCritical = anom.severity === 'critical';
               const isWarning = anom.severity === 'warning';
@@ -532,57 +532,63 @@ export function AnomalyCards({
               return (
                 <div
                   key={anom.id}
-                  className="bg-white dark:bg-slate-900 p-4 space-y-2"
+                  className={`p-4 space-y-2 ${
+                    isCritical
+                      ? 'bg-rose-50/40'
+                      : isWarning
+                      ? 'bg-amber-50/35'
+                      : 'bg-white'
+                  }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-2 min-w-0">
                       {isCritical ? (
-                        <span className="flex items-center gap-1 font-semibold text-red-600 dark:text-red-400 whitespace-nowrap shrink-0">
+                        <span className="flex items-center gap-1 font-semibold text-[#E11D48] whitespace-nowrap shrink-0">
                           <AlertCircle className="h-3.5 w-3.5" />
                           <span>Critical</span>
                         </span>
                       ) : isWarning ? (
-                        <span className="flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 whitespace-nowrap shrink-0">
+                        <span className="flex items-center gap-1 font-semibold text-[#D97706] whitespace-nowrap shrink-0">
                           <AlertTriangle className="h-3.5 w-3.5" />
                           <span>Warning</span>
                         </span>
                       ) : (
-                        <span className="flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap shrink-0">
+                        <span className="flex items-center gap-1 font-semibold text-emerald-700 whitespace-nowrap shrink-0">
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           <span>Auto-Fixed</span>
                         </span>
                       )}
-                      <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">
+                      <span className="text-slate-300" aria-hidden="true">
                         ·
                       </span>
-                      <span className="font-medium text-slate-900 dark:text-slate-100 truncate">
+                      <span className="font-medium text-slate-900 truncate">
                         {safeCategory}
                       </span>
                     </div>
 
-                    <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
+                    <span className="font-mono text-[11px] text-slate-500 whitespace-nowrap shrink-0">
                       {anom.location}
                     </span>
                   </div>
 
-                  <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  <p className="text-xs leading-relaxed text-slate-600">
                     {safeExplanation}
                   </p>
 
                   <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-[11px]">
-                    <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-slate-600 dark:text-slate-400 line-through">
+                    <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-600 line-through">
                       {safeRaw}
                     </span>
                     <span className="text-slate-400" aria-hidden="true">
                       →
                     </span>
                     <span
-                      className={`rounded px-2 py-0.5 font-medium ${
+                      className={`rounded px-2 py-0.5 font-semibold ${
                         isCritical
-                          ? 'bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-300'
+                          ? 'bg-rose-100 text-[#E11D48]'
                           : isWarning
-                          ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                          : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          ? 'bg-amber-100 text-[#D97706]'
+                          : 'bg-emerald-50 text-emerald-700'
                       }`}
                     >
                       {safeFixed}

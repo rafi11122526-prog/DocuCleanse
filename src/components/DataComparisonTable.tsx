@@ -211,7 +211,7 @@ export function DataComparisonTable({
   };
 
   return (
-    <section className="relative rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+    <section className="relative rounded-xl border border-slate-200 bg-white shadow-2xs">
       {/* Positioned Floating Diff Tooltip (never obstructs adjacent rows or clips inside overflow containers) */}
       {hoveredTip && (
         <div
@@ -223,7 +223,7 @@ export function DataComparisonTable({
               ? 'translate(-50%, 0)'
               : 'translate(-50%, -100%)',
           }}
-          className="pointer-events-none fixed z-50 max-w-xs rounded-lg border border-slate-700 bg-slate-900/95 px-3 py-2 text-[11px] leading-snug text-slate-100 shadow-xl backdrop-blur-xs"
+          className="pointer-events-none fixed z-50 max-w-xs rounded-lg border border-slate-200 bg-slate-900 px-3 py-2 text-[11px] leading-snug text-slate-100 shadow-xl"
         >
           {hoveredTip.rawValue !== undefined && hoveredTip.cleanedValue !== undefined ? (
             <div className="space-y-1">
@@ -247,9 +247,9 @@ export function DataComparisonTable({
       )}
 
       {/* Toolbar Header */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 px-5 py-4">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-1">
+          <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
             {(
               [
                 { id: 'split', label: 'Side-by-Side (Raw vs. Cleaned)' },
@@ -264,10 +264,10 @@ export function DataComparisonTable({
                   setViewMode(tab.id);
                   setHoveredTip(null);
                 }}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   viewMode === tab.id
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {tab.label}
@@ -287,11 +287,11 @@ export function DataComparisonTable({
                     setPage(1);
                   }}
                   placeholder="Filter rows..."
-                  className="h-8 w-44 sm:w-52 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-8 pr-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                  className="h-8 w-44 sm:w-52 rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
               </div>
 
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none whitespace-nowrap shrink-0">
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none whitespace-nowrap shrink-0">
                 <input
                   type="checkbox"
                   checked={onlyModifiedRows}
@@ -299,20 +299,20 @@ export function DataComparisonTable({
                     setOnlyModifiedRows(e.target.checked);
                     setPage(1);
                   }}
-                  className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                  className="h-3.5 w-3.5 rounded border-slate-300 text-[#2563EB] focus:ring-[#2563EB]"
                 />
                 <span>Modified rows only ({modifiedRowIndices.size})</span>
               </label>
 
               {duplicateCount > 0 && (
-                <label className="flex items-center gap-1.5 rounded-md border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 px-2.5 py-1 text-xs font-medium text-amber-800 dark:text-amber-300 cursor-pointer select-none whitespace-nowrap shrink-0">
+                <label className="flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-[#D97706] cursor-pointer select-none whitespace-nowrap shrink-0">
                   <input
                     type="checkbox"
                     checked={allDuplicatesExcluded}
                     onChange={(e) => {
                       handleSetAllDuplicatesExcluded(e.target.checked, duplicateIndices);
                     }}
-                    className="h-3.5 w-3.5 rounded border-amber-400 text-amber-600 focus:ring-amber-600"
+                    className="h-3.5 w-3.5 rounded border-amber-400 text-[#D97706] focus:ring-[#D97706]"
                   />
                   <CopyCheck className="h-3.5 w-3.5 shrink-0" />
                   <span>
@@ -332,10 +332,10 @@ export function DataComparisonTable({
             type="button"
             disabled={exportingFormat !== null}
             onClick={() => onExport(job.id, 'csv')}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+            className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 hover:border-slate-300 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
           >
             {freeQuotaExhausted ? (
-              <Lock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+              <Lock className="h-3.5 w-3.5 text-[#D97706]" />
             ) : (
               <Download className="h-3.5 w-3.5" />
             )}
@@ -346,16 +346,16 @@ export function DataComparisonTable({
             type="button"
             disabled={exportingFormat !== null}
             onClick={() => onExport(job.id, 'xlsx')}
-            className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 ${
+            className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer ${
               proExportsUnlocked
-                ? 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
-                : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:border-blue-500'
+                ? 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50 hover:border-slate-300'
+                : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-[#2563EB]'
             }`}
           >
             {proExportsUnlocked ? (
-              <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
             ) : (
-              <Lock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+              <Lock className="h-3.5 w-3.5 text-[#D97706]" />
             )}
             <span>{exportingFormat === 'xlsx' ? 'Building XLSX...' : 'Export XLSX'}</span>
           </button>
@@ -364,16 +364,12 @@ export function DataComparisonTable({
             type="button"
             disabled={exportingFormat !== null}
             onClick={() => onExport(job.id, 'pdf')}
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 ${
-              proExportsUnlocked
-                ? 'bg-blue-600 text-white hover:bg-blue-700'
-                : 'bg-slate-900 dark:bg-blue-600 text-white hover:bg-slate-800 dark:hover:bg-blue-700'
-            }`}
+            className="flex items-center gap-1.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
           >
             {proExportsUnlocked ? (
               <FileText className="h-3.5 w-3.5" />
             ) : (
-              <Lock className="h-3.5 w-3.5 text-amber-300" />
+              <Lock className="h-3.5 w-3.5 text-amber-200" />
             )}
             <span>{exportingFormat === 'pdf' ? 'Rendering PDF...' : 'Pre-Audit PDF'}</span>
           </button>
@@ -385,26 +381,26 @@ export function DataComparisonTable({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
                 <th className="py-2.5 px-4">Raw Header</th>
                 <th className="py-2.5 px-4">Normalized Column</th>
                 <th className="py-2.5 px-4">Inferred Type</th>
                 <th className="py-2.5 px-4">Normalization Rule Applied</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+            <tbody className="divide-y divide-slate-200 text-xs">
               {job.schemaMappings.map((mapping, idx) => (
-                <tr key={`${mapping.rawHeader}-${idx}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                  <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-400">
+                <tr key={`${mapping.rawHeader}-${idx}`} className="hover:bg-slate-50">
+                  <td className="py-3 px-4 font-mono text-slate-600">
                     {mapping.rawHeader}
                   </td>
-                  <td className="py-3 px-4 font-mono font-semibold text-blue-600 dark:text-blue-400">
+                  <td className="py-3 px-4 font-mono font-semibold text-[#2563EB]">
                     {mapping.normalizedHeader}
                   </td>
-                  <td className="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">
+                  <td className="py-3 px-4 font-mono text-slate-700">
                     {mapping.detectedType}
                   </td>
-                  <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
+                  <td className="py-3 px-4 text-slate-600">
                     {mapping.reason}
                   </td>
                 </tr>
@@ -416,10 +412,10 @@ export function DataComparisonTable({
 
       {/* View 2: Side-by-Side (Raw vs. Cleaned) */}
       {viewMode === 'split' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
+        <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
           {/* Left Pane: Raw Input */}
           <div className="min-w-0">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700">
               <span>Raw Input ({job.fileName})</span>
               <span className="font-mono tabular-nums text-[11px] text-slate-500">
                 {excludedDuplicateCount > 0
@@ -432,8 +428,8 @@ export function DataComparisonTable({
               onScroll={() => setHoveredTip(null)}
             >
               <table className="w-full text-left border-collapse">
-                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
-                  <tr className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200">
+                  <tr className="text-[11px] font-semibold text-slate-500">
                     <th className="py-2 px-3 w-10 font-mono">#</th>
                     {job.rawHeaders.map((h) => (
                       <th key={h} className="py-2 px-3 whitespace-nowrap">
@@ -442,18 +438,18 @@ export function DataComparisonTable({
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs font-mono tabular-nums">
+                <tbody className="divide-y divide-slate-100 text-xs font-mono tabular-nums">
                   {visibleRowIndices.map((rIdx) => {
                     const row = job.rawRows[rIdx] || {};
                     const isDup = duplicateRowMap.has(rIdx);
                     return (
                       <tr
                         key={rIdx}
-                        className={`h-10 hover:bg-slate-50 dark:hover:bg-slate-800/40 ${
-                          isDup ? 'bg-amber-50/35 dark:bg-amber-950/15' : ''
+                        className={`h-10 hover:bg-slate-50 ${
+                          isDup ? 'bg-amber-50/40' : ''
                         }`}
                       >
-                        <td className="py-2 px-3 text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                        <td className="py-2 px-3 text-slate-400 whitespace-nowrap">
                           {rIdx + 1}
                         </td>
                         {job.rawHeaders.map((rawH, cIdx) => {
@@ -475,16 +471,16 @@ export function DataComparisonTable({
                               onMouseLeave={() => setHoveredTip(null)}
                               className={`py-2 px-3 whitespace-nowrap max-w-[180px] truncate ${
                                 isFormulaErr
-                                  ? 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 font-semibold'
+                                  ? 'bg-rose-50 text-[#E11D48] font-semibold'
                                   : diff
-                                  ? 'bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300'
-                                  : 'text-slate-600 dark:text-slate-300'
+                                  ? 'bg-amber-50/75 text-[#D97706]'
+                                  : 'text-slate-600'
                               }`}
                             >
                               {val.trim() ? (
                                 val
                               ) : (
-                                <span className="text-slate-400/70">—</span>
+                                <span className="text-slate-400">—</span>
                               )}
                             </td>
                           );
@@ -499,9 +495,9 @@ export function DataComparisonTable({
 
           {/* Right Pane: Cleaned Output */}
           <div className="min-w-0">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-4 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100">
+            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-900">
               <span>Cleaned &amp; Normalized Output</span>
-              <span className="font-mono tabular-nums text-[11px] text-emerald-600 dark:text-emerald-400">
+              <span className="font-mono tabular-nums text-[11px] text-emerald-700">
                 {job.cellDiffs.length} cells corrected
               </span>
             </div>
@@ -510,17 +506,17 @@ export function DataComparisonTable({
               onScroll={() => setHoveredTip(null)}
             >
               <table className="w-full text-left border-collapse">
-                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
-                  <tr className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200">
+                  <tr className="text-[11px] font-semibold text-slate-500">
                     <th className="py-2 px-3 w-10 font-mono">#</th>
                     {job.cleanedHeaders.map((h) => (
-                      <th key={h} className="py-2 px-3 whitespace-nowrap text-blue-700 dark:text-blue-400">
+                      <th key={h} className="py-2 px-3 whitespace-nowrap text-[#2563EB]">
                         {h}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs font-mono tabular-nums">
+                <tbody className="divide-y divide-slate-100 text-xs font-mono tabular-nums">
                   {visibleRowIndices.map((rIdx) => {
                     const row = job.cleanedRows[rIdx] || {};
                     const dupSourceIdx = duplicateRowMap.get(rIdx);
@@ -531,29 +527,29 @@ export function DataComparisonTable({
                     return (
                       <tr
                         key={rIdx}
-                        className={`h-10 hover:bg-slate-50 dark:hover:bg-slate-800/40 ${
+                        className={`h-10 hover:bg-slate-50 ${
                           isExcluded
-                            ? 'bg-slate-100/80 dark:bg-slate-900/60 opacity-60'
+                            ? 'bg-slate-100/80 opacity-60'
                             : isDup
-                            ? 'bg-amber-50/40 dark:bg-amber-950/20'
+                            ? 'bg-amber-50/45'
                             : ''
                         }`}
                       >
-                        <td className="py-2 px-3 text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                        <td className="py-2 px-3 text-slate-400 whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
                             <span className={isExcluded ? 'line-through' : ''}>{rIdx + 1}</span>
                             {isDup && (
                               <>
-                                <span className="rounded bg-amber-100 dark:bg-amber-900/50 border border-amber-300 dark:border-amber-700 px-1.5 py-0.5 text-[10px] font-sans font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">
+                                <span className="rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[10px] font-sans font-semibold text-[#D97706] whitespace-nowrap">
                                   [Duplicate Ingest]
                                 </span>
                                 <button
                                   type="button"
                                   onClick={() => handleToggleRowExclude(rIdx)}
-                                  className={`rounded border px-1.5 py-0.5 text-[10px] font-sans font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                                  className={`rounded border px-1.5 py-0.5 text-[10px] font-sans font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                     isExcluded
-                                      ? 'border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60'
-                                      : 'border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50'
+                                      ? 'border-blue-300 bg-blue-50 text-[#2563EB] hover:bg-blue-100'
+                                      : 'border-rose-300 bg-white text-[#E11D48] hover:bg-rose-50'
                                   }`}
                                 >
                                   {isExcluded ? '[Keep Duplicate]' : '[Merge / Exclude]'}
@@ -561,7 +557,7 @@ export function DataComparisonTable({
                               </>
                             )}
                             {isDupOrigin && !isDup && (
-                              <span className="rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 text-[10px] font-sans font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                              <span className="rounded bg-slate-100 border border-slate-300 px-1.5 py-0.5 text-[10px] font-sans font-medium text-slate-600 whitespace-nowrap">
                                 Primary
                               </span>
                             )}
@@ -593,27 +589,27 @@ export function DataComparisonTable({
                               onMouseLeave={() => setHoveredTip(null)}
                               className={`py-2 px-3 whitespace-nowrap max-w-[180px] truncate ${
                                 isExcluded
-                                  ? 'line-through text-slate-400 dark:text-slate-500'
+                                  ? 'line-through text-slate-400'
                                   : isErrorMarker
-                                  ? 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 font-semibold'
+                                  ? 'bg-rose-50 text-[#E11D48] font-semibold'
                                   : isFormulaRepaired
-                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-semibold'
+                                  ? 'bg-emerald-50 text-emerald-700 font-semibold'
                                   : diff
-                                  ? 'bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 font-medium'
-                                  : 'text-slate-800 dark:text-slate-200'
+                                  ? 'bg-emerald-50/70 text-emerald-800 font-medium'
+                                  : 'text-slate-800'
                               }`}
                             >
                               {val ? (
                                 <span className="inline-flex items-center gap-1.5">
                                   <span>{val}</span>
                                   {isFormulaRepaired && (
-                                    <span className="rounded bg-emerald-100 dark:bg-emerald-900/60 px-1 py-0.5 text-[9px] font-sans font-semibold text-emerald-800 dark:text-emerald-300">
+                                    <span className="rounded bg-emerald-100 px-1 py-0.5 text-[9px] font-sans font-semibold text-emerald-800">
                                       [Auto-Repaired]
                                     </span>
                                   )}
                                 </span>
                               ) : (
-                                <span className="text-slate-400/70">—</span>
+                                <span className="text-slate-400">—</span>
                               )}
                             </td>
                           );
@@ -635,17 +631,17 @@ export function DataComparisonTable({
           onScroll={() => setHoveredTip(null)}
         >
           <table className="w-full text-left border-collapse">
-            <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
-              <tr className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200">
+              <tr className="text-[11px] font-semibold text-slate-500">
                 <th className="py-2.5 px-4 w-12 font-mono">#</th>
                 {job.cleanedHeaders.map((h) => (
-                  <th key={h} className="py-2.5 px-4 whitespace-nowrap">
+                  <th key={h} className="py-2.5 px-4 whitespace-nowrap text-[#2563EB]">
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs font-mono tabular-nums">
+            <tbody className="divide-y divide-slate-100 text-xs font-mono tabular-nums">
               {visibleRowIndices.map((rIdx) => {
                 const row = job.cleanedRows[rIdx] || {};
                 const isDup = duplicateRowMap.has(rIdx);
@@ -654,29 +650,29 @@ export function DataComparisonTable({
                 return (
                   <tr
                     key={rIdx}
-                    className={`h-10 hover:bg-slate-50 dark:hover:bg-slate-800/40 ${
+                    className={`h-10 hover:bg-slate-50 ${
                       isExcluded
-                        ? 'bg-slate-100/80 dark:bg-slate-900/60 opacity-60'
+                        ? 'bg-slate-100/80 opacity-60'
                         : isDup
-                        ? 'bg-amber-50/40 dark:bg-amber-950/20'
+                        ? 'bg-amber-50/45'
                         : ''
                     }`}
                   >
-                    <td className="py-2 px-4 text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                    <td className="py-2 px-4 text-slate-400 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         <span className={isExcluded ? 'line-through' : ''}>{rIdx + 1}</span>
                         {isDup && (
                           <>
-                            <span className="rounded bg-amber-100 dark:bg-amber-900/50 border border-amber-300 dark:border-amber-700 px-1.5 py-0.5 text-[10px] font-sans font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">
+                            <span className="rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[10px] font-sans font-semibold text-[#D97706] whitespace-nowrap">
                               [Duplicate Ingest]
                             </span>
                             <button
                               type="button"
                               onClick={() => handleToggleRowExclude(rIdx)}
-                              className={`rounded border px-1.5 py-0.5 text-[10px] font-sans font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                              className={`rounded border px-1.5 py-0.5 text-[10px] font-sans font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                 isExcluded
-                                  ? 'border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60'
-                                  : 'border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50'
+                                  ? 'border-blue-300 bg-blue-50 text-[#2563EB] hover:bg-blue-100'
+                                  : 'border-rose-300 bg-white text-[#E11D48] hover:bg-rose-50'
                               }`}
                             >
                               {isExcluded ? '[Keep Duplicate]' : '[Merge / Exclude]'}
@@ -684,7 +680,7 @@ export function DataComparisonTable({
                           </>
                         )}
                         {isDupOrigin && !isDup && (
-                          <span className="rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 text-[10px] font-sans font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                          <span className="rounded bg-slate-100 border border-slate-300 px-1.5 py-0.5 text-[10px] font-sans font-medium text-slate-600 whitespace-nowrap">
                             Primary
                           </span>
                         )}
@@ -700,23 +696,23 @@ export function DataComparisonTable({
                           key={`${rIdx}-${normH}`}
                           className={`py-2 px-4 whitespace-nowrap ${
                             isExcluded
-                              ? 'line-through text-slate-400 dark:text-slate-500'
+                              ? 'line-through text-slate-400'
                               : isErrorMarker
-                              ? 'text-red-600 dark:text-red-400 font-semibold'
+                              ? 'text-[#E11D48] font-semibold'
                               : diff
-                              ? 'bg-emerald-50/60 dark:bg-emerald-950/25 text-emerald-800 dark:text-emerald-300'
-                              : 'text-slate-800 dark:text-slate-200'
+                              ? 'bg-emerald-50/60 text-emerald-800'
+                              : 'text-slate-800'
                           }`}
                         >
                           <div className="flex items-center gap-2">
                             <span>{val || '—'}</span>
                             {isFormulaRepaired && (
-                              <span className="rounded bg-emerald-100 dark:bg-emerald-900/60 px-1.5 py-0.5 text-[10px] font-sans font-semibold text-emerald-800 dark:text-emerald-300">
+                              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-sans font-semibold text-emerald-800">
                                 [Auto-Repaired]
                               </span>
                             )}
                             {diff && !isErrorMarker && (
-                              <span className="inline-flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500">
+                              <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
                                 <ArrowRight className="h-2.5 w-2.5" />
                                 <span className="line-through">{diff.rawValue || '—'}</span>
                               </span>
@@ -734,13 +730,13 @@ export function DataComparisonTable({
       )}
 
       {filteredRowIndices.length === 0 && viewMode !== 'schema' && (
-        <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+        <div className="py-10 text-center text-xs text-slate-500">
           No rows match your current filter.
         </div>
       )}
 
       {viewMode !== 'schema' && filteredRowIndices.length > PAGE_SIZE && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 px-5 py-3 text-xs text-slate-500 dark:text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-5 py-3 text-xs text-slate-500">
           <span className="font-mono tabular-nums">
             Showing {((safePage - 1) * PAGE_SIZE + 1).toLocaleString()}–
             {Math.min(safePage * PAGE_SIZE, filteredRowIndices.length).toLocaleString()} of{' '}
@@ -751,18 +747,18 @@ export function DataComparisonTable({
               type="button"
               disabled={safePage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="rounded-md border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap shrink-0"
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
             >
               Previous
             </button>
-            <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
+            <span className="font-mono tabular-nums text-slate-700">
               Page {safePage} / {totalPages}
             </span>
             <button
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="rounded-md border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap shrink-0"
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
             >
               Next
             </button>

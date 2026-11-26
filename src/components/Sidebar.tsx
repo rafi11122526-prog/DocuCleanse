@@ -1,10 +1,10 @@
 import {
   CreditCard,
+  Crown,
   FileSpreadsheet,
   History,
   RotateCcw,
   ShieldAlert,
-  Sparkles,
   X,
 } from 'lucide-react';
 import type { QuotaSnapshot } from '../types';
@@ -45,21 +45,21 @@ export function Sidebar({
     : Math.min(100, Math.round((freeUsed / Math.max(1, freeLimit)) * 100));
 
   const content = (
-    <div className="flex h-full flex-col justify-between bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 px-4 py-5">
+    <div className="flex h-full flex-col justify-between bg-white border-r border-slate-200 px-4 py-5">
       <div>
         <div className="flex items-center justify-between px-2 pb-6">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white font-display font-bold text-sm">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2563EB] text-white font-display font-bold text-sm shadow-xs">
               DC
             </div>
-            <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
+            <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
               DocuCleanse
             </span>
           </div>
           <button
             type="button"
             onClick={onCloseMobile}
-            className="lg:hidden rounded-md p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+            className="lg:hidden rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
             aria-label="Close navigation"
           >
             <X className="h-5 w-5" />
@@ -78,10 +78,10 @@ export function Sidebar({
                   onSelectTab(item.id);
                   onCloseMobile();
                 }}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
-                    ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
+                    ? 'bg-blue-50 text-[#2563EB] font-semibold'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -92,17 +92,20 @@ export function Sidebar({
         </nav>
       </div>
 
-      <div className="space-y-4 border-t border-slate-200 dark:border-slate-800 pt-4">
+      <div className="space-y-4 border-t border-slate-200 pt-4">
         <div className="space-y-2.5 px-1">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-slate-900 dark:text-slate-100">
-              {isPro
-                ? quota?.plan === 'pro'
-                  ? 'Pro Subscription'
-                  : 'Token Pack Active'
-                : 'Free Tier'}
-            </span>
-            <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            {isPro ? (
+              <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/40 bg-gradient-to-r from-violet-900 to-indigo-950 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
+                <Crown className="h-3 w-3 shrink-0" />
+                <span>
+                  {quota?.plan === 'pro' ? 'Pro Active' : 'Pro Tokens'}
+                </span>
+              </span>
+            ) : (
+              <span className="font-semibold text-slate-900">Free Tier</span>
+            )}
+            <span className="font-mono tabular-nums text-slate-500">
               {isPro
                 ? quota?.plan === 'pro'
                   ? 'Unlimited'
@@ -111,20 +114,20 @@ export function Sidebar({
             </span>
           </div>
 
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
             <div
               className={`h-full transition-all duration-200 ${
                 isPro
-                  ? 'bg-emerald-600'
+                  ? 'bg-gradient-to-r from-violet-700 to-amber-500'
                   : freeUsed >= freeLimit
-                  ? 'bg-red-600'
-                  : 'bg-blue-600'
+                  ? 'bg-[#E11D48]'
+                  : 'bg-[#2563EB]'
               }`}
               style={{ width: `${progressPct}%` }}
             />
           </div>
 
-          <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+          <p className="text-xs leading-relaxed text-slate-600">
             {isPro
               ? quota?.plan === 'pro'
                 ? 'Unlimited rows, XLSX workbooks & PDF reports enabled.'
@@ -140,32 +143,32 @@ export function Sidebar({
                   'Unlock unlimited file cleans, 50+ row spreadsheets, XLSX workbooks, and Pre-Audit Processing Report PDFs.'
                 )
               }
-              className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 whitespace-nowrap shrink-0"
+              className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg border border-amber-400/40 bg-gradient-to-r from-violet-900 to-indigo-950 px-3 py-2 text-xs font-semibold text-amber-300 shadow-xs transition-all hover:from-violet-800 hover:to-indigo-900 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              <Crown className="h-3.5 w-3.5 text-amber-300 shrink-0" />
               <span>Upgrade to Pro ($40/mo)</span>
             </button>
           )}
         </div>
 
-        <div className="border-t border-slate-200 dark:border-slate-800 pt-3 px-1 space-y-1.5">
-          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+        <div className="border-t border-slate-200 pt-3 px-1 space-y-1.5">
+          <div className="text-[11px] font-medium text-slate-500">
             Quota Guardrail Testing
           </div>
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
               onClick={() => onDemoQuotaMode('exhaust_free')}
-              className="flex items-center justify-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              className="flex items-center justify-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               title="Simulate 3/3 free cleans exhausted"
             >
-              <ShieldAlert className="h-3 w-3 text-amber-600 dark:text-amber-400" />
+              <ShieldAlert className="h-3 w-3 text-[#D97706]" />
               <span>Hit Limit</span>
             </button>
             <button
               type="button"
               onClick={() => onDemoQuotaMode('reset_free')}
-              className="flex items-center justify-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              className="flex items-center justify-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               title="Reset account to fresh Free tier (0/3 used)"
             >
               <RotateCcw className="h-3 w-3 text-slate-500" />
@@ -184,11 +187,11 @@ export function Sidebar({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-950/60"
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <div className="relative z-10 w-64 max-w-[80vw] h-full">{content}</div>
+          <div className="relative z-10 w-64 max-w-[80vw] h-full shadow-2xl">{content}</div>
         </div>
       )}
     </>

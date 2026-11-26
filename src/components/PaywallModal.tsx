@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { initializePaddle, type Paddle } from '@paddle/paddle-js';
-import { Check, Loader2, Lock, ShieldCheck, X } from 'lucide-react';
+import { Check, Crown, Loader2, Lock, ShieldCheck, X } from 'lucide-react';
 import {
   completeSandboxCheckout,
   DEMO_USER_ID,
@@ -235,7 +235,7 @@ export function PaywallModal({
     onClose();
   };
 
-  // Executive Dual-Pane Inline Checkout Page
+  // Executive Light Dual-Pane Inline Checkout Page
   if (activeCheckoutPlan) {
     const selectedPriceId =
       activeCheckoutPlan === 'pro' ? PADDLE_PRO_PRICE_ID : PADDLE_TOKEN_PACK_PRICE_ID;
@@ -257,10 +257,10 @@ export function PaywallModal({
     );
   }
 
-  // Upwork-Style Membership Plans Modal
+  // Executive Light Membership Plans Modal with Luxury Violet/Gold Prestige Accents
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-md p-4 docu-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-md p-4 docu-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="membership-plans-title"
@@ -268,13 +268,13 @@ export function PaywallModal({
         if (e.target === e.currentTarget) handleCloseAll();
       }}
     >
-      <div className="relative w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl border border-slate-100 bg-white p-8 sm:p-10 shadow-2xl text-slate-900">
+      <div className="relative w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl border border-slate-200 bg-white p-8 sm:p-10 shadow-2xl text-slate-900">
         {/* Prominent Close Button */}
         <button
           type="button"
           onClick={handleCloseAll}
           aria-label="Close membership plans modal"
-          className="absolute right-6 top-6 flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-800 transition-colors cursor-pointer"
+          className="absolute right-6 top-6 flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
         >
           <X className="h-5 w-5" />
         </button>
@@ -287,12 +287,12 @@ export function PaywallModal({
           >
             Membership plans
           </h2>
-          <p className="mt-1.5 text-sm text-slate-500">
+          <p className="mt-1.5 text-sm text-slate-600">
             Choose the plan that fits your reconciliation workflow. Zero risk, 100% encrypted.
           </p>
 
           {/* Institutional SSL & PCI-DSS Security Banner */}
-          <div className="mt-4 inline-flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200/90 bg-emerald-50/70 px-3.5 py-2 text-xs font-semibold text-emerald-900">
+          <div className="mt-4 inline-flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2 text-xs font-semibold text-emerald-900">
             <span>
               🔒 Bank-Grade 256-Bit SSL Encryption | Powered by Paddle (PCI-DSS Level 1 Certified Merchant of Record)
             </span>
@@ -311,7 +311,7 @@ export function PaywallModal({
           <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
             <div>
               <h3 className="text-xl font-bold text-slate-900">Basic</h3>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-slate-600">
                 Essentials for inspecting small spreadsheets
               </p>
             </div>
@@ -327,7 +327,7 @@ export function PaywallModal({
               <button
                 type="button"
                 disabled
-                className="w-full rounded-full bg-slate-100 py-3 px-6 text-sm font-semibold text-slate-400 cursor-default"
+                className="w-full rounded-full bg-slate-100 py-3 px-6 text-sm font-semibold text-slate-500 cursor-default"
               >
                 Current plan
               </button>
@@ -343,14 +343,15 @@ export function PaywallModal({
             </ul>
           </div>
 
-          {/* Right Card: Pro (Highlighted Tier) */}
-          <div className="relative flex flex-col rounded-2xl border-2 border-emerald-500 bg-[#FAFDFA] p-6 sm:p-7 shadow-sm">
-            {/* Top-Right POPULAR Badge */}
-            <span className="absolute right-5 top-5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-emerald-800">
-              POPULAR
+          {/* Right Card: Pro (Highlighted Tier with Luxury Violet/Gold POPULAR Tag) */}
+          <div className="relative flex flex-col rounded-2xl border-2 border-violet-900/20 ring-1 ring-amber-400/25 bg-white p-6 sm:p-7 shadow-md shadow-violet-950/5">
+            {/* Top-Right Luxury Violet/Gold POPULAR Badge */}
+            <span className="absolute right-5 top-5 inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-gradient-to-r from-violet-900 to-indigo-950 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-300 shadow-xs">
+              <Crown className="h-3 w-3 text-amber-300 shrink-0" />
+              <span>POPULAR</span>
             </span>
 
-            <div className="pr-20">
+            <div className="pr-24">
               <h3 className="text-xl font-bold text-slate-900">Pro</h3>
               <p className="mt-1 text-sm text-slate-600">
                 Automated formula repair, high-volume files &amp; board analytics
@@ -372,13 +373,13 @@ export function PaywallModal({
                 type="button"
                 disabled={bypassSubmitting}
                 onClick={() => handleLaunchCheckout('pro')}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#108a00] hover:bg-[#0e7700] py-3.5 px-6 text-sm font-bold text-white shadow-md transition-all disabled:opacity-60 cursor-pointer"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-amber-400/40 bg-gradient-to-r from-violet-900 to-indigo-950 hover:from-violet-800 hover:to-indigo-900 py-3.5 px-6 text-sm font-bold text-amber-300 shadow-md shadow-violet-950/15 transition-all disabled:opacity-60 cursor-pointer"
               >
                 <Lock className="h-4 w-4 shrink-0" />
                 <span>Upgrade Securely</span>
               </button>
 
-              <p className="text-center text-[11px] font-medium text-emerald-800/90 leading-relaxed">
+              <p className="text-center text-[11px] font-medium text-emerald-700 leading-relaxed">
                 ✓ 14-Day Money-Back Guarantee &nbsp;•&nbsp; ✓ Cancel Anytime &nbsp;•&nbsp; ✓ Instant Digital Invoice
               </p>
             </div>
@@ -387,8 +388,8 @@ export function PaywallModal({
               {PRO_FEATURES.map((feature) => (
                 <li key={feature} className="flex items-start gap-3">
                   <Check
-                    className="mt-0.5 h-4 w-4 shrink-0 text-[#108a00]"
-                    strokeWidth={2.5}
+                    className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"
+                    strokeWidth={2.75}
                   />
                   <span>{feature}</span>
                 </li>
@@ -396,12 +397,12 @@ export function PaywallModal({
             </ul>
 
             {/* Secondary Pay-Per-Use Pack Link */}
-            <div className="mt-6 border-t border-emerald-200/70 pt-4 text-center">
+            <div className="mt-6 border-t border-slate-200 pt-4 text-center">
               <button
                 type="button"
                 disabled={bypassSubmitting}
                 onClick={() => handleLaunchCheckout('token_pack')}
-                className="text-xs font-semibold text-emerald-800 hover:text-[#108a00] underline underline-offset-4 transition-colors disabled:opacity-60 cursor-pointer"
+                className="text-xs font-semibold text-[#2563EB] hover:text-blue-800 underline underline-offset-4 transition-colors disabled:opacity-60 cursor-pointer"
               >
                 Need casual usage? Get 15 file cleans for $5 (Pay-Per-Use Pack)
               </button>
@@ -410,7 +411,7 @@ export function PaywallModal({
         </div>
 
         {/* Dedicated Anti-Scam Security Trust Box */}
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50/90 p-4 sm:p-5">
+        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
           <div className="flex items-start gap-3.5">
             <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700">
               <ShieldCheck className="h-5 w-5" />
@@ -427,16 +428,16 @@ export function PaywallModal({
         </div>
 
         {/* Discreet Sandbox Footer */}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-xs text-slate-400">
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4 text-xs text-slate-500">
           <span>
             Sandbox mode active • Test payments with card{' '}
-            <span className="font-mono text-slate-500">4242 4242 4242 4242</span>
+            <span className="font-mono text-slate-700">4242 4242 4242 4242</span>
           </span>
           <button
             type="button"
             disabled={bypassSubmitting}
             onClick={() => void handleSandboxMockUpgrade('pro')}
-            className="inline-flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-800 underline underline-offset-4 transition-colors disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center gap-1.5 font-medium text-slate-600 hover:text-slate-900 underline underline-offset-4 transition-colors disabled:opacity-60 cursor-pointer"
           >
             {bypassSubmitting && <Loader2 className="h-3 w-3 animate-spin" />}
             <span>

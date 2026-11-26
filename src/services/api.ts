@@ -175,7 +175,7 @@ export function clearAllProTokensFromStorage(): void {
     const keysToRemove: string[] = [];
     for (let i = 0; i < window.localStorage.length; i++) {
       const key = window.localStorage.key(i);
-      if (!key || key === 'docucleanse_theme') continue;
+      if (!key) continue;
       if (/(pro|paddle|subscription|billing|token|plan|tier|entitlement)/i.test(key)) {
         keysToRemove.push(key);
       }
