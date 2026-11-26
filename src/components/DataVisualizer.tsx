@@ -11,6 +11,7 @@ import {
   Presentation,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   TrendingUp,
 } from 'lucide-react';
 import type { CleanJob } from '../types';
@@ -20,6 +21,7 @@ export type AggregationMode = 'sum' | 'avg' | 'count';
 
 interface DataVisualizerProps {
   job: CleanJob;
+  excludedRowIndices?: Set<number>;
 }
 
 interface AggregatedDatum {
@@ -91,12 +93,12 @@ function parseTrendDateInfo(raw: string): {
 }
 
 const SERIES_PALETTE = [
-  '#2563EB', // blue-600
-  '#0EA5E9', // sky-500
+  '#06B6D4', // cyan-500
   '#10B981', // emerald-500
-  '#6366F1', // indigo-500
+  '#3B82F6', // electric blue-500
   '#F59E0B', // amber-500
-  '#EC4899', // pink-500
+  '#6366F1', // indigo-500
+  '#F43F5E', // rose-500
   '#14B8A6', // teal-500
   '#8B5CF6', // violet-500
   '#64748B', // slate-500
@@ -285,7 +287,7 @@ function describeDonutArc(
   ].join(' ');
 }
 
-export function DataVisualizer({ job }: DataVisualizerProps) {
+export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps) {
   const [chartType, setChartType] = useState<ChartViewType>('bar');
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [isBoardMode, setIsBoardMode] = useState(false);
@@ -494,10 +496,20 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
       /unit[\s_-]?price|tax|rate/i
     );
 
+    const excludedCount = excludedRowIndices?.size ?? 0;
     const rowCount = Math.max(job.cleanedRows.length, job.rawRows.length);
     for (let i = 0; i < rowCount; i++) {
       const cleanRow = job.cleanedRows[i] || {};
       const rawRow = job.rawRows[i] || {};
+
+      // Always track raw input sum across all ingested rows for audit traceability
+      if (rawTotalKey) {
+        const rawNum = parseNumericValue(rawRow[rawTotalKey]);
+        if (rawNum !== null) computedInputSum += rawNum;
+      }
+
+      // Exclude user-suppressed duplicate rows from reconciled output KPIs & totals
+      if (excludedRowIndices?.has(i)) continue;
 
       // 1. Try reading a valid normalized transaction total from candidate total columns (preferring non-zero values)
       let rowAmount: number | null = null;
@@ -588,12 +600,6 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
           negativeExposure += Math.abs(rowAmount);
         }
       }
-
-      // Track raw input sum for fallback variance display on legacy jobs
-      if (rawTotalKey) {
-        const rawNum = parseNumericValue(rawRow[rawTotalKey]);
-        if (rawNum !== null) computedInputSum += rawNum;
-      }
     }
 
     const currencyBreakdown = Array.from(currencyPositiveTotals.entries())
@@ -613,7 +619,9 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
       '';
     const uniqueEntitySet = new Set<string>();
     if (uniqueEntityCol) {
-      for (const row of job.cleanedRows) {
+      for (let i = 0; i < job.cleanedRows.length; i++) {
+        if (excludedRowIndices?.has(i)) continue;
+        const row = job.cleanedRows[i];
         const val = String(row[uniqueEntityCol] ?? '').trim();
         if (val && val !== '[MISSING]') {
           uniqueEntitySet.add(val.toLowerCase());
@@ -674,7 +682,9 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
     const criticalFinancialCount = job.anomalies.filter((a) => a.severity === 'critical').length;
     const roundedNet = Number(netTotal.toFixed(2));
     const resolvedOutputSum =
-      job.auditMetadata && (job.auditMetadata.outputSum !== 0 || roundedNet === 0)
+      excludedCount > 0
+        ? roundedNet
+        : job.auditMetadata && (job.auditMetadata.outputSum !== 0 || roundedNet === 0)
         ? job.auditMetadata.outputSum
         : roundedNet;
     const resolvedInputSum =
@@ -682,9 +692,12 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
         ? job.auditMetadata.inputSum
         : Number(computedInputSum.toFixed(2));
     const resolvedVariance =
-      job.auditMetadata && (job.auditMetadata.outputSum !== 0 || roundedNet === 0)
+      excludedCount > 0
+        ? Number((resolvedOutputSum - resolvedInputSum).toFixed(2))
+        : job.auditMetadata && (job.auditMetadata.outputSum !== 0 || roundedNet === 0)
         ? job.auditMetadata.reconciledVariance
         : Number((resolvedOutputSum - resolvedInputSum).toFixed(2));
+    const activeRowsCount = Math.max(0, job.cleanedRows.length - excludedCount);
 
     return {
       hasFinancialColumn: detectedSchema.hasFinancialColumn,
@@ -700,8 +713,9 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
       primaryCol,
       criticalFinancialCount,
       rowsIngested: job.auditMetadata?.rowsIngested ?? job.rowCount,
-      rowsCleaned: job.auditMetadata?.rowsCleaned ?? job.rowCount,
-      rowChecksumMatch: job.auditMetadata?.rowChecksumMatch ?? true,
+      rowsCleaned: excludedCount > 0 ? activeRowsCount : job.auditMetadata?.rowsCleaned ?? job.rowCount,
+      excludedCount,
+      rowChecksumMatch: excludedCount > 0 ? true : job.auditMetadata?.rowChecksumMatch ?? true,
       reconciledVariance: resolvedVariance,
       inputSum: resolvedInputSum,
       outputSum: resolvedOutputSum,
@@ -717,7 +731,13 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
         ? `${job.auditMetadata.fileHashSha256.slice(0, 12)}…${job.auditMetadata.fileHashSha256.slice(-8)}`
         : 'Legacy Record',
     };
-  }, [job, detectedSchema.numericCols, detectedSchema.categoricalCols, detectedSchema.hasFinancialColumn]);
+  }, [
+    job,
+    excludedRowIndices,
+    detectedSchema.numericCols,
+    detectedSchema.categoricalCols,
+    detectedSchema.hasFinancialColumn,
+  ]);
 
   const [selectedCategory, setSelectedCategory] = useState<string>(
     detectedSchema.categoricalCols[0] || job.cleanedHeaders[0] || ''
@@ -757,12 +777,24 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
   const isCurrencyMetric =
     effectiveAggregation !== 'count' && Boolean(activeNumericMeta?.isCurrency);
 
+  // Chronologically sorted active rows (omitting suppressed duplicates) fed into all charts & timeline
+  const activeDateCol = detectedSchema.dateCols[0] || '';
+  const chronologicalActiveRows = useMemo(() => {
+    const filtered = job.cleanedRows.filter((_, idx) => !excludedRowIndices?.has(idx));
+    if (!activeDateCol) return filtered;
+    return [...filtered].sort((a, b) => {
+      const ta = parseTrendDateInfo(String(a[activeDateCol] ?? ''))?.timestamp ?? Number.MAX_SAFE_INTEGER;
+      const tb = parseTrendDateInfo(String(b[activeDateCol] ?? ''))?.timestamp ?? Number.MAX_SAFE_INTEGER;
+      return ta - tb;
+    });
+  }, [job.cleanedRows, excludedRowIndices, activeDateCol]);
+
   // Grouped categorical data for Bar & Donut charts
   const groupedData = useMemo<AggregatedDatum[]>(() => {
     if (!effectiveCategory) return [];
 
     const buckets = new Map<string, { sum: number; count: number }>();
-    for (const row of job.cleanedRows) {
+    for (const row of chronologicalActiveRows) {
       const rawGroup = String(row[effectiveCategory] ?? '').trim();
       const label =
         !rawGroup || rawGroup === '[MISSING]' ? 'Unspecified' : rawGroup;
@@ -798,7 +830,7 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
       ...item,
       color: SERIES_PALETTE[idx % SERIES_PALETTE.length],
     }));
-  }, [job.cleanedRows, effectiveCategory, effectiveNumeric, effectiveAggregation]);
+  }, [chronologicalActiveRows, effectiveCategory, effectiveNumeric, effectiveAggregation]);
 
   const totalGroupedValue = useMemo(
     () => groupedData.reduce((acc, d) => acc + Math.max(0, d.value), 0),
@@ -806,7 +838,6 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
   );
 
   // Chronological Trend data (strictly sorted by parsed UTC timestamp)
-  const activeDateCol = detectedSchema.dateCols[0] || '';
   const trendData = useMemo<TrendPoint[]>(() => {
     if (!activeDateCol) return [];
     const buckets = new Map<
@@ -814,7 +845,7 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
       { timestamp: number; displayDate: string; shortDate: string; sum: number; count: number }
     >();
 
-    for (const row of job.cleanedRows) {
+    for (const row of chronologicalActiveRows) {
       const dtInfo = parseTrendDateInfo(String(row[activeDateCol] ?? ''));
       if (!dtInfo) continue;
       const entry = buckets.get(dtInfo.iso) || {
@@ -849,9 +880,9 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
           ).toFixed(2)
         ),
       }));
-  }, [activeDateCol, job.cleanedRows, effectiveAggregation, effectiveNumeric]);
+  }, [activeDateCol, chronologicalActiveRows, effectiveAggregation, effectiveNumeric]);
 
-  // Anomaly distribution data
+  // Anomaly distribution data (Severity palette: Critical #F43F5E, Warning #F59E0B, Repaired #10B981)
   const anomalyStats = useMemo(() => {
     let critical = 0;
     let warning = 0;
@@ -872,9 +903,9 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
     }
 
     const severities: AggregatedDatum[] = [
-      { label: 'Critical Errors', value: critical, count: critical, color: '#DC2626' },
-      { label: 'Warnings & Duplicates', value: warning, count: warning, color: '#D97706' },
-      { label: 'Auto-Fixed Fields', value: fixed, count: fixed, color: '#16A34A' },
+      { label: 'Critical Errors', value: critical, count: critical, color: '#F43F5E' },
+      { label: 'Warnings & Duplicates', value: warning, count: warning, color: '#F59E0B' },
+      { label: 'Auto-Repaired Fields', value: fixed, count: fixed, color: '#10B981' },
     ].filter((s) => s.value > 0);
 
     const categories = Array.from(byCategory.entries())
@@ -1009,8 +1040,10 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
           {executiveKpis.confidenceScore.toFixed(1)}% Cleaned
         </div>
         <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-          Checksum {executiveKpis.rowsIngested}/{executiveKpis.rowsCleaned} rows ·{' '}
-          {executiveKpis.rowChecksumMatch ? 'Verified Match' : 'Variance Flagged'}
+          Checksum {executiveKpis.rowsIngested}/{executiveKpis.rowsCleaned} rows
+          {executiveKpis.excludedCount > 0
+            ? ` (${executiveKpis.excludedCount} duplicate${executiveKpis.excludedCount > 1 ? 's' : ''} excluded)`
+            : ` · ${executiveKpis.rowChecksumMatch ? 'Verified Match' : 'Variance Flagged'}`}
         </div>
       </div>
     </div>
@@ -1090,46 +1123,95 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
     chartType === 'trend' && detectedSchema.dateCols.length === 0 ? 'bar' : chartType;
 
   const chartPanel = (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-      {/* Header & Controls */}
+    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+      {/* Engagement Banner */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cyan-200/70 dark:border-cyan-900/60 bg-gradient-to-r from-cyan-50/90 via-sky-50/70 to-blue-50/80 dark:from-cyan-950/40 dark:via-slate-900 dark:to-blue-950/40 px-5 py-2.5 text-xs">
+        <div className="flex items-center gap-2 text-slate-800 dark:text-cyan-100 font-medium">
+          <Sparkles className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
+          <span>
+            ✨ Interactive Financial Analytics: Click Donut, Trend, or Launch Board Presentation to inspect multi-currency cash flows.
+          </span>
+        </div>
+        {executiveKpis.excludedCount > 0 && (
+          <span className="font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap">
+            {executiveKpis.excludedCount} duplicate{executiveKpis.excludedCount > 1 ? 's' : ''} excluded from charts &amp; totals
+          </span>
+        )}
+      </div>
+
+      {/* Header & Glowing SaaS Pill Controls */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 px-5 py-4">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-1">
-            {(
-              [
-                { id: 'bar', label: 'Bar Chart', icon: BarChart3 },
-                { id: 'donut', label: 'Pie / Donut', icon: PieChart },
-                { id: 'anomalies', label: 'Anomaly Distribution', icon: ShieldAlert },
-                ...(detectedSchema.dateCols.length > 0
-                  ? [{ id: 'trend' as const, label: 'Trend / Line', icon: TrendingUp }]
-                  : []),
-              ] as const
-            ).map((tab) => {
-              const Icon = tab.icon;
-              const active = effectiveChartType === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setChartType(tab.id);
-                    setHoveredIndex(null);
-                  }}
-                  className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          {(
+            [
+              {
+                id: 'bar' as const,
+                label: 'Bar Chart',
+                icon: BarChart3,
+                activeCls:
+                  'border-cyan-500/80 bg-gradient-to-r from-cyan-500/20 to-sky-500/15 text-cyan-800 dark:text-cyan-200 shadow-md shadow-cyan-500/20',
+                idleCls:
+                  'border-cyan-200/80 dark:border-cyan-900/70 bg-cyan-50/50 dark:bg-cyan-950/25 text-cyan-700 dark:text-cyan-300 hover:bg-gradient-to-r hover:from-cyan-500/20 hover:to-sky-500/20 hover:border-cyan-400 hover:shadow-sm hover:shadow-cyan-500/20',
+                iconCls: 'text-cyan-600 dark:text-cyan-400',
+              },
+              {
+                id: 'donut' as const,
+                label: 'Pie / Donut',
+                icon: PieChart,
+                activeCls:
+                  'border-emerald-500/80 bg-gradient-to-r from-emerald-500/20 to-teal-500/15 text-emerald-800 dark:text-emerald-200 shadow-md shadow-emerald-500/20',
+                idleCls:
+                  'border-emerald-200/80 dark:border-emerald-900/70 bg-emerald-50/50 dark:bg-emerald-950/25 text-emerald-700 dark:text-emerald-300 hover:bg-gradient-to-r hover:from-emerald-500/20 hover:to-teal-500/20 hover:border-emerald-400 hover:shadow-sm hover:shadow-emerald-500/20',
+                iconCls: 'text-emerald-600 dark:text-emerald-400',
+              },
+              {
+                id: 'anomalies' as const,
+                label: 'Anomaly Distribution',
+                icon: ShieldAlert,
+                activeCls:
+                  'border-amber-500/80 bg-gradient-to-r from-amber-500/20 to-orange-500/15 text-amber-800 dark:text-amber-200 shadow-md shadow-amber-500/20',
+                idleCls:
+                  'border-amber-200/80 dark:border-amber-900/70 bg-amber-50/50 dark:bg-amber-950/25 text-amber-700 dark:text-amber-300 hover:bg-gradient-to-r hover:from-amber-500/20 hover:to-orange-500/20 hover:border-amber-400 hover:shadow-sm hover:shadow-amber-500/20',
+                iconCls: 'text-amber-600 dark:text-amber-400',
+              },
+              ...(detectedSchema.dateCols.length > 0
+                ? [
+                    {
+                      id: 'trend' as const,
+                      label: 'Trend / Line',
+                      icon: TrendingUp,
+                      activeCls:
+                        'border-blue-500/80 bg-gradient-to-r from-blue-500/20 to-indigo-500/15 text-blue-800 dark:text-blue-200 shadow-md shadow-blue-500/25',
+                      idleCls:
+                        'border-blue-200/80 dark:border-blue-900/70 bg-blue-50/50 dark:bg-blue-950/25 text-blue-700 dark:text-blue-300 hover:bg-gradient-to-r hover:from-blue-500/20 hover:to-indigo-500/20 hover:border-blue-400 hover:shadow-sm hover:shadow-blue-500/20',
+                      iconCls: 'text-blue-600 dark:text-blue-400',
+                    },
+                  ]
+                : []),
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = effectiveChartType === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setChartType(tab.id);
+                  setHoveredIndex(null);
+                }}
+                className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 ${
+                  active ? tab.activeCls : tab.idleCls
+                }`}
+              >
+                <Icon className={`h-3.5 w-3.5 shrink-0 ${tab.iconCls}`} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Dynamic Column, Aggregation & Board Presentation Controls */}
+        {/* Dynamic Column, Aggregation & Gleaming Board Presentation Controls */}
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
           {effectiveChartType !== 'anomalies' && (
             <>
@@ -1143,7 +1225,7 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
                         setSelectedCategory(e.target.value);
                         setHoveredIndex(null);
                       }}
-                      className="h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:border-blue-600 focus:outline-none"
+                      className="h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:border-cyan-500 focus:outline-none"
                     >
                       {detectedSchema.categoricalCols.map((col) => (
                         <option key={col} value={col}>
@@ -1163,7 +1245,7 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
                       setSelectedNumeric(e.target.value);
                       setHoveredIndex(null);
                     }}
-                    className="h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:border-blue-600 focus:outline-none"
+                    className="h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:border-cyan-500 focus:outline-none"
                   >
                     {detectedSchema.numericCols.map((col) => (
                       <option key={col.header} value={col.header}>
@@ -1208,9 +1290,9 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
             <button
               type="button"
               onClick={() => setIsBoardMode(true)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-gradient-to-r from-cyan-500 to-blue-600 px-4 text-xs font-bold text-slate-950 shadow-lg shadow-cyan-500/25 hover:from-cyan-400 hover:to-blue-500 transition-all duration-150 whitespace-nowrap shrink-0"
             >
-              <Presentation className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+              <Presentation className="h-3.5 w-3.5 text-slate-950 shrink-0" />
               <span>Board Presentation</span>
             </button>
           )}
@@ -1358,8 +1440,8 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
                         const path = describeDonutArc(
                           110,
                           110,
-                          isHovered ? 96 : 90,
-                          58,
+                          isHovered ? 100 : 95,
+                          65,
                           startAngle,
                           endAngle - (groupedData.length > 1 ? 1.5 : 0)
                         );
@@ -1494,8 +1576,8 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
                         const path = describeDonutArc(
                           110,
                           110,
-                          isHovered ? 96 : 90,
-                          58,
+                          isHovered ? 100 : 95,
+                          65,
                           startAngle,
                           endAngle - (anomalyStats.severities.length > 1 ? 2 : 0)
                         );
@@ -1750,15 +1832,27 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
                           <linearGradient id="docucleanseTrendFill" x1="0" y1="0" x2="0" y2="1">
                             <stop
                               offset="0%"
-                              stopColor={isBoardMode ? '#38BDF8' : '#2563EB'}
-                              stopOpacity={isBoardMode ? '0.32' : '0.20'}
+                              stopColor="#3B82F6"
+                              stopOpacity={isBoardMode ? '0.42' : '0.32'}
+                            />
+                            <stop
+                              offset="55%"
+                              stopColor="#06B6D4"
+                              stopOpacity={isBoardMode ? '0.18' : '0.12'}
                             />
                             <stop
                               offset="100%"
-                              stopColor={isBoardMode ? '#38BDF8' : '#2563EB'}
+                              stopColor="#3B82F6"
                               stopOpacity="0.01"
                             />
                           </linearGradient>
+                          <filter id="docucleanseTrendGlow" x="-10%" y="-20%" width="120%" height="140%">
+                            <feGaussianBlur stdDeviation="2.5" result="blur" />
+                            <feMerge>
+                              <feMergeNode in="blur" />
+                              <feMergeNode in="SourceGraphic" />
+                            </feMerge>
+                          </filter>
                         </defs>
 
                         {/* Horizontal Gridlines & Y Ticks */}
@@ -1823,17 +1917,18 @@ export function DataVisualizer({ job }: DataVisualizerProps) {
                           strokeWidth="1"
                         />
 
-                        {/* Area + Line */}
+                        {/* Area + Luminous Electric Blue Line */}
                         {coords.length > 1 && (
                           <path d={areaPath} fill="url(#docucleanseTrendFill)" />
                         )}
                         <path
                           d={linePath}
                           fill="none"
-                          stroke={isBoardMode ? '#38BDF8' : '#2563EB'}
-                          strokeWidth={isBoardMode ? '2.75' : '2.25'}
+                          stroke="#3B82F6"
+                          strokeWidth={isBoardMode ? '3' : '2.5'}
                           strokeLinecap="round"
                           strokeLinejoin="round"
+                          filter="url(#docucleanseTrendGlow)"
                         />
 
                         {/* Interactive Nodes & Non-Overlapping X Labels */}

@@ -1,23 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { initializePaddle, type Paddle } from '@paddle/paddle-js';
-import {
-  Building2,
-  Check,
-  Copy,
-  CreditCard,
-  FlaskConical,
-  Loader2,
-  Lock,
-  Mail,
-  ShieldCheck,
-  X,
-} from 'lucide-react';
+import { Check, Loader2, Lock, ShieldCheck, X } from 'lucide-react';
 import {
   completeSandboxCheckout,
   DEMO_USER_ID,
   saveVerifiedPaddleSubscriptionToken,
 } from '../services/api';
 import type { PaywallContext, QuotaSnapshot } from '../types';
+import { CheckoutView } from './CheckoutView';
 
 interface PaywallModalProps {
   context: PaywallContext;
@@ -40,7 +30,6 @@ function resolveValidPaddleClientToken(value: string | undefined, fallback: stri
 
 function resolveValidPaddlePriceId(value: string | undefined, fallback: string): string {
   const trimmed = value?.trim();
-  // Real Paddle Billing price IDs follow ULID format: pri_ + 26 lowercase alphanumeric chars
   if (trimmed && /^pri_[a-z0-9]{20,}$/.test(trimmed)) {
     return trimmed;
   }
@@ -56,6 +45,7 @@ const PADDLE_PRO_PRICE_ID = resolveValidPaddlePriceId(
   import.meta.env.VITE_PADDLE_PRO_PRICE_ID as string | undefined,
   ACTIVE_PADDLE_PRO_PRICE_ID
 );
+
 const PADDLE_TOKEN_PACK_PRICE_ID = resolveValidPaddlePriceId(
   import.meta.env.VITE_PADDLE_TOKEN_PACK_PRICE_ID as string | undefined,
   ACTIVE_PADDLE_TOKEN_PACK_PRICE_ID
@@ -65,12 +55,25 @@ const RAW_PADDLE_ENV =
   ((import.meta.env.VITE_PADDLE_ENV as 'sandbox' | 'live' | 'production' | undefined) ||
     'sandbox');
 
-// @paddle/paddle-js maps 'live' -> 'production'; defaults cleanly to 'sandbox'
 const PADDLE_ENV: 'sandbox' | 'production' =
   (RAW_PADDLE_ENV === 'live' || RAW_PADDLE_ENV === 'production') &&
   PADDLE_CLIENT_TOKEN.startsWith('live_')
     ? 'production'
     : 'sandbox';
+
+const BASIC_FEATURES = [
+  '10 rows inspection',
+  'Basic formula review',
+  'Standard CSV export',
+] as const;
+
+const PRO_FEATURES = [
+  'Unlimited file cleans & row limits',
+  'Instant auto-repair for #DIV/0!, #REF!, and broken formulas',
+  'Multi-sheet Excel (.xlsx) & Executive Dashboard',
+  'Certified Pre-Audit Processing Report (PDF) with SHA-256 integrity seal',
+  'Ephemeral RAM Execution (Zero data retention on disk)',
+] as const;
 
 export function PaywallModal({
   context,
@@ -78,25 +81,13 @@ export function PaywallModal({
   onClose,
   onUpgradeComplete,
 }: PaywallModalProps) {
-  const [selectedPlan, setSelectedPlan] = useState<'pro' | 'token_pack'>('pro');
   const [paddle, setPaddle] = useState<Paddle | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [activeCheckoutPlan, setActiveCheckoutPlan] = useState<'pro' | 'token_pack' | null>(null);
+  const [checkoutLoaded, setCheckoutLoaded] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [bypassSubmitting, setBypassSubmitting] = useState(false);
-  const [highlightSandboxMock, setHighlightSandboxMock] = useState(false);
-  const [copiedPilotEmail, setCopiedPilotEmail] = useState(false);
 
-  const handleCopyPilotEmail = async () => {
-    try {
-      await navigator.clipboard.writeText('ru2275353@gmail.com');
-      setCopiedPilotEmail(true);
-      window.setTimeout(() => setCopiedPilotEmail(false), 2000);
-    } catch {
-      // Clipboard unavailable in restricted context
-    }
-  };
-
-  const selectedPlanRef = useRef<'pro' | 'token_pack'>(selectedPlan);
-  selectedPlanRef.current = selectedPlan;
+  const activePlanRef = useRef<'pro' | 'token_pack'>('pro');
   const paddleRef = useRef<Paddle | null>(paddle);
   paddleRef.current = paddle;
 
@@ -104,7 +95,6 @@ export function PaywallModal({
     async (plan: 'pro' | 'token_pack', verifiedPaddleTokenId?: string) => {
       const tokenId = (verifiedPaddleTokenId || '').trim();
       if (!/^(sub_|txn_)[a-zA-Z0-9_-]{8,}$/.test(tokenId)) {
-        setSubmitting(false);
         return;
       }
       saveVerifiedPaddleSubscriptionToken(tokenId);
@@ -113,6 +103,7 @@ export function PaywallModal({
         provider: 'paddle',
         paddleTokenId: tokenId,
       });
+      setActiveCheckoutPlan(null);
       onUpgradeComplete(data.quota, data.message || 'Plan upgraded successfully.');
       onClose();
     },
@@ -129,6 +120,12 @@ export function PaywallModal({
         eventCallback: (event) => {
           const eventName = String(event.name || '');
 
+          if (eventName === 'checkout.loaded') {
+            setCheckoutLoaded(true);
+            setCheckoutError(null);
+            return;
+          }
+
           if (eventName === 'checkout.completed') {
             const eventData = event.data as
               | {
@@ -138,41 +135,32 @@ export function PaywallModal({
                   custom_data?: { plan?: 'pro' | 'token_pack' };
                 }
               | undefined;
-            const completedPlan =
-              eventData?.custom_data?.plan || selectedPlanRef.current;
+            const completedPlan = eventData?.custom_data?.plan || activePlanRef.current;
             const paddleVerifiedId =
               eventData?.subscription_id || eventData?.transaction_id || eventData?.id;
 
             void completeCheckoutSync(completedPlan, paddleVerifiedId).catch(() => {
-              setSubmitting(false);
-              setHighlightSandboxMock(true);
+              setCheckoutError('Payment succeeded but account sync timed out. Try Sandbox Mock activation.');
             });
             return;
           }
 
           if (eventName === 'checkout.closed') {
-            setSubmitting(false);
             return;
           }
 
           const rawEvent = event as unknown as Record<string, unknown>;
-          const nestedError = rawEvent.error;
-
           if (
             eventName === 'checkout.error' ||
             eventName === 'checkout.failed' ||
             eventName === 'checkout.payment.error' ||
             eventName.includes('error') ||
-            Boolean(nestedError) ||
+            Boolean(rawEvent.error) ||
             Boolean(event.code)
           ) {
-            try {
-              paddleRef.current?.Checkout.close();
-            } catch {
-              // Ignore close errors if overlay already closed
-            }
-            setSubmitting(false);
-            setHighlightSandboxMock(true);
+            setCheckoutError(
+              'Paddle sandbox checkout reported an environment error. You can use Sandbox Mock activation below.'
+            );
           }
         },
       });
@@ -189,300 +177,272 @@ export function PaywallModal({
   }, [completeCheckoutSync]);
 
   useEffect(() => {
-    setHighlightSandboxMock(false);
-  }, [context.open, selectedPlan]);
-
-  useEffect(() => {
-    if (!context.open || paddle) {
+    if (!context.open) {
+      setActiveCheckoutPlan(null);
+      setCheckoutLoaded(false);
+      setCheckoutError(null);
       return;
     }
-    void ensurePaddleInstance();
+    if (!paddle) {
+      void ensurePaddleInstance();
+    }
   }, [context.open, paddle, ensurePaddleInstance]);
+
+  useEffect(() => {
+    if (!context.open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        try {
+          paddleRef.current?.Checkout.close();
+        } catch {
+          // Ignore close errors
+        }
+        setActiveCheckoutPlan(null);
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [context.open, onClose]);
 
   if (!context.open) return null;
 
-  const handleCheckout = async () => {
-    setSubmitting(true);
-    setHighlightSandboxMock(false);
-    try {
-      const userId = quota?.userId || DEMO_USER_ID;
-      const priceId =
-        selectedPlan === 'pro' ? PADDLE_PRO_PRICE_ID : PADDLE_TOKEN_PACK_PRICE_ID;
-
-      const paddleInstance = await ensurePaddleInstance();
-      if (!paddleInstance) {
-        setHighlightSandboxMock(true);
-        return;
-      }
-
-      const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
-      try {
-        paddleInstance.Checkout.open({
-          items: [{ priceId, quantity: 1 }],
-          customData: {
-            userId,
-            plan: selectedPlan,
-          },
-          settings: {
-            displayMode: 'overlay',
-            variant: 'one-page',
-            theme,
-          },
-        });
-      } catch {
-        setHighlightSandboxMock(true);
-      }
-    } catch {
-      setHighlightSandboxMock(true);
-    } finally {
-      setSubmitting(false);
-    }
+  const handleLaunchCheckout = (plan: 'pro' | 'token_pack') => {
+    activePlanRef.current = plan;
+    setCheckoutLoaded(false);
+    setCheckoutError(null);
+    setActiveCheckoutPlan(plan);
   };
 
-  const handleSandboxMockUpgrade = async () => {
+  const handleSandboxMockUpgrade = async (plan: 'pro' | 'token_pack' = 'pro') => {
     setBypassSubmitting(true);
     try {
       const mockTokenId =
-        selectedPlan === 'pro'
-          ? `sub_sandbox_${Date.now()}`
-          : `txn_sandbox_${Date.now()}`;
-      await completeCheckoutSync(selectedPlan, mockTokenId);
+        plan === 'pro' ? `sub_sandbox_${Date.now()}` : `txn_sandbox_${Date.now()}`;
+      await completeCheckoutSync(plan, mockTokenId);
     } finally {
       setBypassSubmitting(false);
     }
   };
 
+  const handleCloseAll = () => {
+    try {
+      paddleRef.current?.Checkout.close();
+    } catch {
+      // Ignore close errors
+    }
+    setActiveCheckoutPlan(null);
+    onClose();
+  };
+
+  // Executive Dual-Pane Inline Checkout Page
+  if (activeCheckoutPlan) {
+    const selectedPriceId =
+      activeCheckoutPlan === 'pro' ? PADDLE_PRO_PRICE_ID : PADDLE_TOKEN_PACK_PRICE_ID;
+
+    return (
+      <CheckoutView
+        plan={activeCheckoutPlan}
+        priceId={selectedPriceId}
+        userId={quota?.userId || DEMO_USER_ID}
+        isSandbox={PADDLE_ENV === 'sandbox'}
+        checkoutLoaded={checkoutLoaded}
+        checkoutError={checkoutError}
+        ensurePaddleInstance={ensurePaddleInstance}
+        onSwitchPlan={(nextPlan) => handleLaunchCheckout(nextPlan)}
+        onBackToWorkspace={handleCloseAll}
+        onSandboxMockUpgrade={(p) => handleSandboxMockUpgrade(p)}
+        bypassSubmitting={bypassSubmitting}
+      />
+    );
+  }
+
+  // Upwork-Style Membership Plans Modal
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-md p-4 docu-fade-in"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="paywall-title"
+      aria-labelledby="membership-plans-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleCloseAll();
+      }}
     >
-      <div className="w-full max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
-        {/* Streamlined Production Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 px-6 py-5">
-          <div className="flex items-start gap-3.5 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-blue-200 dark:border-blue-900/70 bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400">
-              <Lock className="h-5 w-5" />
-            </div>
-            <div className="space-y-1 min-w-0">
-              <h2
-                id="paywall-title"
-                className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100"
-              >
-                DocuCleanse Pro — Unlock Unlimited Exports
-              </h2>
-              {context.reason && (
-                <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                  {context.reason}
-                </p>
-              )}
-            </div>
+      <div className="relative w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl border border-slate-100 bg-white p-8 sm:p-10 shadow-2xl text-slate-900">
+        {/* Prominent Close Button */}
+        <button
+          type="button"
+          onClick={handleCloseAll}
+          aria-label="Close membership plans modal"
+          className="absolute right-6 top-6 flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-800 transition-colors cursor-pointer"
+        >
+          <X className="h-5 w-5" />
+        </button>
+
+        {/* Header */}
+        <div className="pr-10">
+          <h2
+            id="membership-plans-title"
+            className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900"
+          >
+            Membership plans
+          </h2>
+          <p className="mt-1.5 text-sm text-slate-500">
+            Choose the plan that fits your reconciliation workflow. Zero risk, 100% encrypted.
+          </p>
+
+          {/* Institutional SSL & PCI-DSS Security Banner */}
+          <div className="mt-4 inline-flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200/90 bg-emerald-50/70 px-3.5 py-2 text-xs font-semibold text-emerald-900">
+            <span>
+              🔒 Bank-Grade 256-Bit SSL Encryption | Powered by Paddle (PCI-DSS Level 1 Certified Merchant of Record)
+            </span>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 shrink-0"
-            aria-label="Close upgrade modal"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          {context.reason && (
+            <p className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700">
+              {context.reason}
+            </p>
+          )}
         </div>
 
-        {/* Plan Options */}
-        <div className="p-6 space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Pro Monthly */}
-            <button
-              type="button"
-              onClick={() => setSelectedPlan('pro')}
-              className={`text-left rounded-xl border p-4 transition-colors ${
-                selectedPlan === 'pro'
-                  ? 'border-blue-600 bg-blue-50/40 dark:border-blue-500 dark:bg-blue-950/30'
-                  : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-              }`}
-            >
-              <div className="flex items-baseline justify-between">
-                <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Pro Subscription
-                </span>
-                <span className="font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                  $40<span className="text-xs font-normal text-slate-500">/mo</span>
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                For agencies, bookkeepers &amp; scaling operations
+        {/* Two-Card Side-by-Side Grid */}
+        <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+          {/* Left Card: Basic (Current / Free tier) */}
+          <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 sm:p-7">
+            <div>
+              <h3 className="text-xl font-bold text-slate-900">Basic</h3>
+              <p className="mt-1 text-sm text-slate-500">
+                Essentials for inspecting small spreadsheets
               </p>
-              <ul className="mt-4 space-y-2 text-xs text-slate-700 dark:text-slate-300">
-                <li className="flex items-center gap-2">
-                  <Check className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                  <span>Unlimited file cleans &amp; unlimited rows</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                  <span>Multi-sheet XLSX &amp; Pre-Audit Processing Report PDF</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                  <span>Excel formula error &amp; schema audit log</span>
-                </li>
-              </ul>
-            </button>
-
-            {/* Pay-Per-Use Token Pack */}
-            <button
-              type="button"
-              onClick={() => setSelectedPlan('token_pack')}
-              className={`text-left rounded-xl border p-4 transition-colors ${
-                selectedPlan === 'token_pack'
-                  ? 'border-blue-600 bg-blue-50/40 dark:border-blue-500 dark:bg-blue-950/30'
-                  : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-              }`}
-            >
-              <div className="flex items-baseline justify-between">
-                <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Pay-Per-Use Pack
-                </span>
-                <span className="font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                  $5<span className="text-xs font-normal text-slate-500"> once</span>
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                For occasional freelancers &amp; quarterly closes
-              </p>
-              <ul className="mt-4 space-y-2 text-xs text-slate-700 dark:text-slate-300">
-                <li className="flex items-center gap-2">
-                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>15 Pro-grade file clean tokens (no expiry)</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>Unlocks XLSX &amp; Pre-Audit Processing Report PDF</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>Bypass 50-row Free tier cap</span>
-                </li>
-              </ul>
-            </button>
-          </div>
-
-          {/* Commercial B2B Inquiry Option — 14-Day Assisted Ledger Pilot ($450) */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 px-4 py-3">
-            <div className="flex items-start gap-2.5 min-w-0">
-              <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                <Building2 className="h-3.5 w-3.5" />
-              </div>
-              <div className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-                Need custom institutional integration or managed reconciliation? Inquire about our{' '}
-                <strong className="font-semibold text-slate-900 dark:text-slate-100">
-                  14-Day Assisted Ledger Pilot ($450)
-                </strong>
-                .
-              </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="mt-6 flex items-baseline gap-1.5">
+              <span className="text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
+                $0
+              </span>
+              <span className="text-sm font-medium text-slate-500">/ month</span>
+            </div>
+
+            <div className="mt-6">
               <button
                 type="button"
-                onClick={handleCopyPilotEmail}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
-                title="Copy inquiry email: ru2275353@gmail.com"
+                disabled
+                className="w-full rounded-full bg-slate-100 py-3 px-6 text-sm font-semibold text-slate-400 cursor-default"
               >
-                {copiedPilotEmail ? (
-                  <>
-                    <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
-                    <span>Email Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3 w-3" />
-                    <span>Copy Email</span>
-                  </>
-                )}
+                Current plan
               </button>
-              <a
-                href="mailto:ru2275353@gmail.com?subject=DocuCleanse%2014-Day%20Assisted%20Ledger%20Pilot%20(%24450)"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 px-3 py-1.5 text-[11px] font-semibold text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white transition-colors whitespace-nowrap"
-              >
-                <Mail className="h-3 w-3 shrink-0" />
-                <span>Inquire Now</span>
-              </a>
-            </div>
-          </div>
-
-          {/* Footer Security Assurance & Primary Paddle Checkout Action */}
-          <div className="space-y-3 border-t border-slate-200 dark:border-slate-800 pt-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>Secured by Paddle · Instant access · 14-day money-back guarantee</span>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={submitting || bypassSubmitting}
-                  onClick={handleCheckout}
-                  className="flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
-                >
-                  {submitting ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <CreditCard className="h-3.5 w-3.5" />
-                  )}
-                  <span>
-                    {submitting
-                      ? 'Opening Checkout...'
-                      : selectedPlan === 'pro'
-                      ? 'Upgrade to Pro ($40/mo)'
-                      : 'Buy 15 Tokens ($5)'}
-                  </span>
-                </button>
-              </div>
             </div>
 
-            {PADDLE_ENV === 'sandbox' && (
-              <div
-                className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed px-3.5 py-2 transition-colors ${
-                  highlightSandboxMock
-                    ? 'border-blue-500 bg-blue-50/70 dark:border-blue-500 dark:bg-blue-950/40'
-                    : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60'
-                }`}
-              >
-                <span className="text-[11px] text-slate-600 dark:text-slate-300">
-                  Sandbox testing mode — instant local{' '}
-                  {selectedPlan === 'pro' ? 'Pro ($40/mo)' : '15-Token Pack ($5)'} activation:
-                </span>
-                <button
-                  type="button"
-                  disabled={submitting || bypassSubmitting}
-                  onClick={handleSandboxMockUpgrade}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
-                >
-                  {bypassSubmitting ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <FlaskConical className="h-3 w-3 text-blue-600 dark:text-blue-400" />
-                  )}
-                  <span>
-                    {bypassSubmitting
-                      ? 'Activating...'
-                      : 'Test / Bypass Upgrade (Sandbox Mock)'}
-                  </span>
-                </button>
-              </div>
-            )}
+            <ul className="mt-7 space-y-3.5 text-sm text-slate-600">
+              {BASIC_FEATURES.map((feature) => (
+                <li key={feature} className="flex items-start gap-3">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" strokeWidth={2.25} />
+                  <span>{feature}</span>
+                </li>
+              ))}
+            </ul>
           </div>
+
+          {/* Right Card: Pro (Highlighted Tier) */}
+          <div className="relative flex flex-col rounded-2xl border-2 border-emerald-500 bg-[#FAFDFA] p-6 sm:p-7 shadow-sm">
+            {/* Top-Right POPULAR Badge */}
+            <span className="absolute right-5 top-5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-emerald-800">
+              POPULAR
+            </span>
+
+            <div className="pr-20">
+              <h3 className="text-xl font-bold text-slate-900">Pro</h3>
+              <p className="mt-1 text-sm text-slate-600">
+                Automated formula repair, high-volume files &amp; board analytics
+              </p>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-baseline gap-2">
+              <span className="text-lg font-medium text-slate-400 line-through tabular-nums">
+                $50.00
+              </span>
+              <span className="text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
+                $40.00
+              </span>
+              <span className="text-sm font-medium text-slate-500">/ month</span>
+            </div>
+
+            <div className="mt-6 space-y-2.5">
+              <button
+                type="button"
+                disabled={bypassSubmitting}
+                onClick={() => handleLaunchCheckout('pro')}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#108a00] hover:bg-[#0e7700] py-3.5 px-6 text-sm font-bold text-white shadow-md transition-all disabled:opacity-60 cursor-pointer"
+              >
+                <Lock className="h-4 w-4 shrink-0" />
+                <span>Upgrade Securely</span>
+              </button>
+
+              <p className="text-center text-[11px] font-medium text-emerald-800/90 leading-relaxed">
+                ✓ 14-Day Money-Back Guarantee &nbsp;•&nbsp; ✓ Cancel Anytime &nbsp;•&nbsp; ✓ Instant Digital Invoice
+              </p>
+            </div>
+
+            <ul className="mt-6 space-y-3 text-sm text-slate-700">
+              {PRO_FEATURES.map((feature) => (
+                <li key={feature} className="flex items-start gap-3">
+                  <Check
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[#108a00]"
+                    strokeWidth={2.5}
+                  />
+                  <span>{feature}</span>
+                </li>
+              ))}
+            </ul>
+
+            {/* Secondary Pay-Per-Use Pack Link */}
+            <div className="mt-6 border-t border-emerald-200/70 pt-4 text-center">
+              <button
+                type="button"
+                disabled={bypassSubmitting}
+                onClick={() => handleLaunchCheckout('token_pack')}
+                className="text-xs font-semibold text-emerald-800 hover:text-[#108a00] underline underline-offset-4 transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                Need casual usage? Get 15 file cleans for $5 (Pay-Per-Use Pack)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Dedicated Anti-Scam Security Trust Box */}
+        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50/90 p-4 sm:p-5">
+          <div className="flex items-start gap-3.5">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <div className="space-y-1.5 text-xs leading-relaxed text-slate-600">
+              <p className="text-slate-700">
+                Your card security is our top priority. We never store or handle your credit card numbers. All payments are processed directly through Paddle&apos;s PCI-DSS Level 1 compliant infrastructure with 3D Secure two-factor authentication.
+              </p>
+              <p className="font-semibold text-slate-500">
+                Supports Visa, Mastercard, American Express, Apple Pay, and PayPal.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Discreet Sandbox Footer */}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-xs text-slate-400">
+          <span>
+            Sandbox mode active • Test payments with card{' '}
+            <span className="font-mono text-slate-500">4242 4242 4242 4242</span>
+          </span>
+          <button
+            type="button"
+            disabled={bypassSubmitting}
+            onClick={() => void handleSandboxMockUpgrade('pro')}
+            className="inline-flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-800 underline underline-offset-4 transition-colors disabled:opacity-60 cursor-pointer"
+          >
+            {bypassSubmitting && <Loader2 className="h-3 w-3 animate-spin" />}
+            <span>
+              {bypassSubmitting ? 'Activating Pro...' : 'Test / Bypass Upgrade (Sandbox Mock)'}
+            </span>
+          </button>
         </div>
       </div>
     </div>

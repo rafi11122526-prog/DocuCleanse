@@ -17,6 +17,7 @@ interface AnomalyCardsProps {
   isPro?: boolean;
   onExport?: (jobId: string, format: 'csv' | 'xlsx' | 'pdf' | 'certificate') => void;
   exportingFormat?: string | null;
+  excludedRowIndices?: Set<number>;
 }
 
 function currencyCodeToPrefix(code: string): string {
@@ -62,6 +63,7 @@ export function AnomalyCards({
   isPro = false,
   onExport,
   exportingFormat,
+  excludedRowIndices,
 }: AnomalyCardsProps) {
   const [severityFilter, setSeverityFilter] = useState<'all' | AnomalySeverity>('all');
   const [copiedHash, setCopiedHash] = useState(false);
@@ -84,9 +86,14 @@ export function AnomalyCards({
   }, [job.anomalies, severityFilter]);
 
   const complianceMeta = useMemo(() => {
+    const excludedCount = excludedRowIndices?.size ?? 0;
     const activeHeaders = job.cleanedHeaders.filter((h) => h !== 'raw_amount');
-    const totalCells = Math.max(1, job.cleanedRows.length * Math.max(1, activeHeaders.length));
-    const unresolvedErrors = job.cleanedRows.reduce(
+    const activeRows =
+      excludedCount > 0
+        ? job.cleanedRows.filter((_, idx) => !excludedRowIndices?.has(idx))
+        : job.cleanedRows;
+    const totalCells = Math.max(1, activeRows.length * Math.max(1, activeHeaders.length));
+    const unresolvedErrors = activeRows.reduce(
       (acc, row) =>
         acc +
         activeHeaders.filter((h) => /^\[ERROR:/i.test(String(row[h] ?? '').trim())).length,
@@ -99,19 +106,6 @@ export function AnomalyCards({
             Math.max(0, Math.min(100, ((totalCells - unresolvedErrors) / totalCells) * 100)).toFixed(1)
           );
 
-    if (job.auditMetadata) {
-      const stored = job.auditMetadata.reconciliationConfidenceScore;
-      const syncedScore =
-        unresolvedErrors === 0
-          ? 100.0
-          : stored !== undefined && Math.abs(stored - computedConfidence) <= 1.0
-          ? stored
-          : computedConfidence;
-      return {
-        ...job.auditMetadata,
-        reconciliationConfidenceScore: syncedScore,
-      };
-    }
     const parseNum = (val: string | undefined): number | null => {
       if (!val) return null;
       const t = val.trim();
@@ -157,6 +151,7 @@ export function AnomalyCards({
         const rn = parseNum(rRow[rawTotalCol]);
         if (rn !== null) inSum += rn;
       }
+      if (excludedRowIndices?.has(i)) continue;
       let cn = totalCol ? parseNum(cRow[totalCol]) : null;
       if (cn === null && qtyCol && priceCol) {
         const q = parseNum(cRow[qtyCol]);
@@ -164,6 +159,30 @@ export function AnomalyCards({
         if (q !== null && p !== null) cn = Number((q * p).toFixed(2));
       }
       if (cn !== null) outSum += cn;
+    }
+
+    if (job.auditMetadata) {
+      const stored = job.auditMetadata.reconciliationConfidenceScore;
+      const syncedScore =
+        unresolvedErrors === 0
+          ? 100.0
+          : stored !== undefined && Math.abs(stored - computedConfidence) <= 1.0
+          ? stored
+          : computedConfidence;
+      const resolvedOutputSum =
+        excludedCount > 0 ? Number(outSum.toFixed(2)) : job.auditMetadata.outputSum;
+      const resolvedVariance =
+        excludedCount > 0
+          ? Number((resolvedOutputSum - job.auditMetadata.inputSum).toFixed(2))
+          : job.auditMetadata.reconciledVariance;
+      return {
+        ...job.auditMetadata,
+        rowsCleaned: excludedCount > 0 ? activeRows.length : job.auditMetadata.rowsCleaned,
+        excludedCount,
+        outputSum: resolvedOutputSum,
+        reconciledVariance: resolvedVariance,
+        reconciliationConfidenceScore: syncedScore,
+      };
     }
 
     const fallbackUtc =
@@ -175,17 +194,18 @@ export function AnomalyCards({
       fileHashSha256: 'Legacy job record (re-clean to compute SHA-256 signature)',
       timestampUtc: fallbackUtc,
       rowsIngested: job.rawRows.length || job.rowCount,
-      rowsCleaned: job.cleanedRows.length || job.rowCount,
-      rowChecksumMatch: (job.rawRows.length || job.rowCount) === (job.cleanedRows.length || job.rowCount),
+      rowsCleaned: activeRows.length,
+      excludedCount,
+      rowChecksumMatch: excludedCount > 0 ? true : (job.rawRows.length || job.rowCount) === activeRows.length,
       inputSum: Number(inSum.toFixed(2)),
       outputSum: Number(outSum.toFixed(2)),
       reconciledVariance: Number((outSum - inSum).toFixed(2)),
       primaryAmountColumn: totalCol || null,
       detectedCurrencies: [] as string[],
       leakageRecoveredValue: 0,
-      reconciliationConfidenceScore: 99.0,
+      reconciliationConfidenceScore: computedConfidence,
     };
-  }, [job]);
+  }, [job, excludedRowIndices]);
 
   const hasFinancialData = useMemo(() => {
     if (complianceMeta.primaryAmountColumn) return true;
@@ -218,13 +238,15 @@ export function AnomalyCards({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Rows Processed
+            {complianceMeta.excludedCount > 0 ? 'Active Reconciled Rows' : 'Rows Processed'}
           </div>
           <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-            {job.rowCount}
+            {complianceMeta.rowsCleaned}
           </div>
           <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            {job.cleanedHeaders.length} columns · {(job.processingMs / 1000).toFixed(2)}s
+            {complianceMeta.excludedCount > 0
+              ? `${complianceMeta.excludedCount} duplicate${complianceMeta.excludedCount > 1 ? 's' : ''} excluded · ${job.cleanedHeaders.length} cols`
+              : `${job.cleanedHeaders.length} columns · ${(job.processingMs / 1000).toFixed(2)}s`}
           </div>
         </div>
 
@@ -394,10 +416,12 @@ export function AnomalyCards({
               Row Verification Checksum
             </div>
             <div className="font-mono text-xs font-medium text-slate-900 dark:text-slate-100 tabular-nums">
-              {complianceMeta.rowsIngested} Ingested / {complianceMeta.rowsCleaned} Cleaned
+              {complianceMeta.rowsIngested} Ingested / {complianceMeta.rowsCleaned}{' '}
+              {complianceMeta.excludedCount > 0 ? 'Active' : 'Cleaned'}
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
               Confidence: {complianceMeta.reconciliationConfidenceScore.toFixed(1)}% Cleaned
+              {complianceMeta.excludedCount > 0 ? ` · ${complianceMeta.excludedCount} suppressed` : ''}
             </div>
           </div>
 

@@ -493,10 +493,14 @@ export default function App() {
                       isPro={isPro}
                       onExport={handleExport}
                       exportingFormat={exportingFormat}
+                      excludedRowIndices={excludedRowIndices}
                     />
 
                     {(workspaceView === 'charts' || workspaceView === 'split') && (
-                      <DataVisualizer job={activeJob} />
+                      <DataVisualizer
+                        job={activeJob}
+                        excludedRowIndices={excludedRowIndices}
+                      />
                     )}
 
                     {(workspaceView === 'table' || workspaceView === 'split') && (

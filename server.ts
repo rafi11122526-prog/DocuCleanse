@@ -224,6 +224,38 @@ async function startServer() {
 
     const filteredCleanedRows = job.cleanedRows.filter((_, idx) => !excludedSet.has(idx));
     const filteredRawRows = job.rawRows.filter((_, idx) => !excludedSet.has(idx));
+
+    let adjustedOutputSum = job.auditMetadata?.outputSum ?? 0;
+    let adjustedVariance = job.auditMetadata?.reconciledVariance ?? 0;
+    const primaryCol =
+      job.auditMetadata?.primaryAmountColumn ||
+      job.cleanedHeaders.find((h) => h === 'normalized_amount') ||
+      job.cleanedHeaders.find(
+        (h) =>
+          /(total[\s_-]?amount|line[\s_-]?total|total|amount|revenue|mrr|balance)/i.test(h) &&
+          !/raw_amount|unit[\s_-]?price|tax|rate/i.test(h)
+      ) ||
+      null;
+
+    if (primaryCol && job.auditMetadata) {
+      let sum = 0;
+      for (const row of filteredCleanedRows) {
+        const raw = String(row[primaryCol] ?? '').trim();
+        if (!raw || raw.startsWith('[ERROR') || raw.endsWith('%')) continue;
+        const neg = /^\(.*\)$/.test(raw);
+        const cleanedNum = raw
+          .replace(/\b(USD|EUR|GBP|CAD|AUD|JPY|CHF|NZD|SGD|HKD|PKR|INR)\b/gi, '')
+          .replace(/(CA\$|AU\$|US\$|NZ\$|HK\$|S\$|C\$|A\$|Rs\.?)/gi, '')
+          .replace(/[$,€£¥₹\s()]/g, '');
+        if (/^-?\d+(\.\d+)?$/.test(cleanedNum)) {
+          const parsed = Number(cleanedNum);
+          if (Number.isFinite(parsed)) sum += neg ? -Math.abs(parsed) : parsed;
+        }
+      }
+      adjustedOutputSum = Number(sum.toFixed(2));
+      adjustedVariance = Number((adjustedOutputSum - job.auditMetadata.inputSum).toFixed(2));
+    }
+
     return {
       ...job,
       rawRows: filteredRawRows,
@@ -233,6 +265,8 @@ async function startServer() {
         ? {
             ...job.auditMetadata,
             rowsCleaned: filteredCleanedRows.length,
+            outputSum: adjustedOutputSum,
+            reconciledVariance: adjustedVariance,
           }
         : undefined,
     };

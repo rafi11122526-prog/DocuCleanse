@@ -422,7 +422,9 @@ export function DataComparisonTable({
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
               <span>Raw Input ({job.fileName})</span>
               <span className="font-mono tabular-nums text-[11px] text-slate-500">
-                {filteredRowIndices.length} rows shown
+                {excludedDuplicateCount > 0
+                  ? `${Math.max(0, filteredRowIndices.length - excludedDuplicateCount)} active · ${excludedDuplicateCount} suppressed`
+                  : `${filteredRowIndices.length} rows shown`}
               </span>
             </div>
             <div
@@ -554,7 +556,7 @@ export function DataComparisonTable({
                                       : 'border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50'
                                   }`}
                                 >
-                                  {isExcluded ? 'Keep Duplicate' : 'Exclude Duplicate'}
+                                  {isExcluded ? '[Keep Duplicate]' : '[Merge / Exclude]'}
                                 </button>
                               </>
                             )}
@@ -677,7 +679,7 @@ export function DataComparisonTable({
                                   : 'border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50'
                               }`}
                             >
-                              {isExcluded ? 'Keep Duplicate' : 'Exclude Duplicate'}
+                              {isExcluded ? '[Keep Duplicate]' : '[Merge / Exclude]'}
                             </button>
                           </>
                         )}
