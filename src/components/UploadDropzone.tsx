@@ -6,7 +6,6 @@ import {
   Loader2,
   Lock,
   UploadCloud,
-  Zap,
 } from 'lucide-react';
 import type { QuotaSnapshot } from '../types';
 
@@ -19,7 +18,6 @@ interface UploadDropzoneProps {
   isPro: boolean;
   onRequireProUpgrade: (reason: string, code?: string) => void;
   compact?: boolean;
-  engineStatusBadge?: string | null;
 }
 
 export function UploadDropzone({
@@ -31,7 +29,6 @@ export function UploadDropzone({
   isPro,
   onRequireProUpgrade,
   compact = false,
-  engineStatusBadge = null,
 }: UploadDropzoneProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -44,34 +41,34 @@ export function UploadDropzone({
   if (isProcessing) {
     return (
       <div
-        className="rounded-2xl border border-[#D9B65B]/35 bg-[#220833]/95 p-8 shadow-lg shadow-[#0D0214]/40"
+        className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm"
         role="status"
         aria-live="polite"
       >
         <div className="flex flex-col items-center justify-center text-center py-6 space-y-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#D9B65B]/45 bg-[#35104F] text-[#F2DC92]">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-blue-600">
             <Loader2 className="h-6 w-6 animate-spin" />
           </div>
           <div className="space-y-1.5">
-            <h3 className="text-base font-semibold text-white">
+            <h3 className="text-base font-semibold text-slate-900">
               Analyzing schema, isolating currencies, and validating checksums...
             </h3>
-            <p className="text-sm text-[#E6C875] font-mono">
+            <p className="text-sm text-blue-600 font-mono font-medium">
               {processingFileName}
             </p>
           </div>
           <div className="w-full max-w-md space-y-2 pt-2">
-            <div className="h-2 w-full rounded bg-[#34114C] overflow-hidden">
-              <div className="h-full w-2/3 rounded bg-gradient-to-r from-[#C026D3] via-[#E879F9] to-[#E6C875] animate-pulse" />
+            <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+              <div className="h-full w-2/3 rounded-full bg-gradient-to-r from-blue-600 to-cyan-500 animate-pulse" />
             </div>
-            <div className="flex items-center justify-between text-[11px] font-mono text-[#BFA9D1]">
+            <div className="flex items-center justify-between text-[11px] font-mono text-slate-500">
               <span>1. Schema &amp; Dates</span>
               <span>2. FX Isolation</span>
               <span>3. SHA-256 Checksum</span>
             </div>
           </div>
-          <p className="text-xs text-[#9F84B8]">
-            Ephemeral RAM processing · Auto-failover to Zero-Latency Deterministic Engine
+          <p className="text-xs text-slate-500">
+            Ephemeral RAM processing · Deterministic reconciliation engine
           </p>
         </div>
       </div>
@@ -91,10 +88,10 @@ export function UploadDropzone({
           setDragActive(false);
           handleFiles(e.dataTransfer.files);
         }}
-        className={`relative rounded-2xl border border-dashed transition-all ${
+        className={`relative rounded-2xl border-2 border-dashed transition-all bg-white shadow-sm ${
           dragActive
-            ? 'border-[#E6C875] bg-[#361050]/90 shadow-lg shadow-fuchsia-950/50'
-            : 'border-[#65308A] bg-[#220833]/90 hover:border-[#D9B65B]/65'
+            ? 'border-blue-500 bg-blue-50/40'
+            : 'border-slate-300 hover:border-blue-400'
         } ${compact ? 'p-5' : 'p-10'}`}
       >
         <input
@@ -109,32 +106,32 @@ export function UploadDropzone({
         />
 
         <div className="flex flex-col items-center text-center space-y-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#D9B65B]/45 bg-[#320E4A] text-[#E6C875]">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-600">
             <UploadCloud className="h-5 w-5" />
           </div>
 
           <div className="space-y-1 max-w-lg">
-            <h2 className="text-base font-semibold text-white">
+            <h2 className="text-base font-semibold text-slate-900">
               Drop raw spreadsheets, transaction CSVs, or supplier receipts
             </h2>
-            <p className="text-xs text-[#C8B3D8]">
+            <p className="text-xs text-slate-600">
               Supports CSV, XLSX, XLS, PDF, PNG, JPG (Large files supported — Unlimited rows for Pro)
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1.5 text-xs">
               {isPro ? (
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-[#D9B65B]/55 bg-gradient-to-r from-[#3D0F5C] to-[#591683] px-2.5 py-0.5 text-[11px] font-semibold text-[#F4DA8C]">
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/40 bg-gradient-to-r from-violet-900 to-indigo-950 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
                   <Crown className="h-3 w-3 shrink-0" />
                   <span>DocuCleanse Pro (Unlimited Rows Unlocked)</span>
                 </span>
               ) : (
                 <>
-                  <span className="font-semibold text-[#F4DA8C]">
+                  <span className="font-semibold text-slate-900">
                     DocuCleanse Free ({quota?.freeRowLimit ?? 50} rows/file)
                   </span>
-                  <span className="text-[#6E3B91]" aria-hidden="true">
+                  <span className="text-slate-300" aria-hidden="true">
                     ·
                   </span>
-                  <span className="font-mono tabular-nums text-[#C8B3D8]">
+                  <span className="font-mono tabular-nums text-slate-600">
                     {Math.max(
                       0,
                       (quota?.freeCleansLimit ?? 3) - (quota?.freeCleansUsedThisMonth ?? 0)
@@ -144,21 +141,13 @@ export function UploadDropzone({
                 </>
               )}
             </div>
-            {engineStatusBadge && (
-              <div className="pt-1.5 flex justify-center">
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/30 bg-emerald-500/12 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
-                  <Zap className="h-3 w-3 shrink-0" />
-                  <span>{engineStatusBadge}</span>
-                </span>
-              </div>
-            )}
           </div>
 
           <div className="pt-1">
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="rounded-lg bg-gradient-to-r from-[#F2DC92] via-[#DBB754] to-[#BD8E2A] hover:from-[#F8E6A6] hover:via-[#E5C261] hover:to-[#CA9A34] px-5 py-2 text-xs font-bold text-[#1A0526] shadow-md shadow-[#D9B450]/20 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              className="rounded-lg bg-blue-600 hover:bg-blue-700 px-5 py-2 text-xs font-semibold text-white shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Select File to Clean
             </button>
@@ -166,8 +155,8 @@ export function UploadDropzone({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#4E216B] bg-[#220833]/90 px-4 py-3">
-        <span className="text-xs font-medium text-[#C8B3D8]">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+        <span className="text-xs font-medium text-slate-600">
           Try with realistic messy sample data:
         </span>
 
@@ -175,27 +164,27 @@ export function UploadDropzone({
           <button
             type="button"
             onClick={() => onRunSample('expenses')}
-            className="flex items-center gap-1.5 rounded-md border border-[#5A297A] bg-[#2B0C40] px-3 py-1.5 text-xs font-medium text-[#F5ECFF] hover:bg-[#3A1356] hover:border-[#D9B65B]/55 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100 hover:border-slate-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-[#E6C875]" />
+            <FileSpreadsheet className="h-3.5 w-3.5 text-blue-600" />
             <span>Messy Expenses CSV</span>
           </button>
 
           <button
             type="button"
             onClick={() => onRunSample('roster')}
-            className="flex items-center gap-1.5 rounded-md border border-[#5A297A] bg-[#2B0C40] px-3 py-1.5 text-xs font-medium text-[#F5ECFF] hover:bg-[#3A1356] hover:border-[#D9B65B]/55 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100 hover:border-slate-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
+            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
             <span>Client Roster CSV</span>
           </button>
 
           <button
             type="button"
             onClick={() => onRunSample('receipt')}
-            className="flex items-center gap-1.5 rounded-md border border-[#5A297A] bg-[#2B0C40] px-3 py-1.5 text-xs font-medium text-[#F5ECFF] hover:bg-[#3A1356] hover:border-[#D9B65B]/55 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100 hover:border-slate-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <ImageIcon className="h-3.5 w-3.5 text-fuchsia-400" />
+            <ImageIcon className="h-3.5 w-3.5 text-indigo-600" />
             <span>Supplier Receipt (PNG)</span>
           </button>
 
@@ -211,7 +200,7 @@ export function UploadDropzone({
               }
               onRunSample('oversized');
             }}
-            className="flex items-center gap-1.5 rounded-md border border-[#D9B65B]/45 bg-[#310E4A] px-3 py-1.5 text-xs font-medium text-[#F4DA8C] hover:bg-[#411461] hover:border-[#E6C875] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-1.5 rounded-md border border-amber-400/40 bg-gradient-to-r from-violet-900 to-indigo-950 hover:from-violet-800 hover:to-indigo-900 px-3 py-1.5 text-xs font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title={
               isPro
                 ? 'Load 65-row institutional ledger sample'
@@ -220,7 +209,7 @@ export function UploadDropzone({
           >
             <Lock
               className={`h-3.5 w-3.5 ${
-                isPro ? 'text-emerald-400' : 'text-[#E6C875]'
+                isPro ? 'text-emerald-400' : 'text-amber-300'
               }`}
             />
             <span>Load Sample 65-Row Ledger</span>

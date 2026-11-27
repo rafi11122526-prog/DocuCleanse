@@ -23,7 +23,8 @@ export interface CellDiff {
     | 'whitespace'
     | 'schema'
     | 'duplicate'
-    | 'missing';
+    | 'missing'
+    | 'manual_override';
 }
 
 export interface AnomalyItem {

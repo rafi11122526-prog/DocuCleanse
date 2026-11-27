@@ -4,11 +4,12 @@ import {
   FREE_MONTHLY_CLEAN_LIMIT,
   getOrCreateUser,
   getUserQuotaSnapshot,
+  hasVerifiedLiveBillingGrant,
   resetAccountToFreeForTesting,
 } from '../db.ts';
 import type { QuotaSnapshot } from '../types.ts';
 
-export const VALID_PADDLE_SUBSCRIPTION_TOKEN_RE = /^(sub_|txn_)[a-zA-Z0-9_-]{8,}$/;
+export const VALID_PADDLE_LIVE_ID_RE = /^(sub|txn)_[a-z0-9]{20,}$/i;
 
 export interface GuardedRequest extends Request {
   docuUserId?: string;
@@ -28,7 +29,8 @@ export function getVerifiedPaddleToken(req: Request): string | null {
     req.header('x-paddle-token') ||
     '';
   const trimmed = rawHeader.trim();
-  return VALID_PADDLE_SUBSCRIPTION_TOKEN_RE.test(trimmed) ? trimmed : null;
+  if (!trimmed || /sandbox/i.test(trimmed)) return null;
+  return VALID_PADDLE_LIVE_ID_RE.test(trimmed) ? trimmed : null;
 }
 
 export function hasVerifiedPaddleToken(req: Request): boolean {
@@ -36,9 +38,9 @@ export function hasVerifiedPaddleToken(req: Request): boolean {
 }
 
 /**
- * Resolves the authoritative quota for the request.
- * Never honors an unverified Pro or token_pack DB state unless an authenticated,
- * verified Paddle subscription token header is present.
+ * Resolves the authoritative quota for the request strictly from SQLite.
+ * Pro / Token Pack access is honored ONLY when backed by a server-verified
+ * Paddle Live payment (HMAC-verified webhook or Paddle Live API check).
  */
 export function resolveAuthoritativeQuota(req: Request): {
   userId: string;
@@ -47,14 +49,18 @@ export function resolveAuthoritativeQuota(req: Request): {
 } {
   const userId = resolveUserId(req);
   getOrCreateUser(userId);
-  const verifiedToken = hasVerifiedPaddleToken(req);
   let quota = getUserQuotaSnapshot(userId);
 
-  if ((quota.plan === 'pro' || quota.tokenBalance > 0) && !verifiedToken) {
+  const hasLiveGrant =
+    (quota.plan === 'pro' || quota.tokenBalance > 0) &&
+    hasVerifiedLiveBillingGrant(userId);
+
+  if ((quota.plan === 'pro' || quota.tokenBalance > 0) && !hasLiveGrant) {
+    // Scrub any legacy unverified sandbox upgrade state
     quota = resetAccountToFreeForTesting(userId);
   }
 
-  const isVerifiedPro = verifiedToken && (quota.plan === 'pro' || quota.tokenBalance > 0);
+  const isVerifiedPro = hasLiveGrant && (quota.plan === 'pro' || quota.tokenBalance > 0);
   return { userId, quota, isVerifiedPro };
 }
 

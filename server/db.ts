@@ -97,6 +97,19 @@ if (!cleanJobColumns.some((c) => c.name === 'audit_metadata_json')) {
   db.exec(`ALTER TABLE clean_jobs ADD COLUMN audit_metadata_json TEXT`);
 }
 
+// Safe schema migration for idempotent live billing events
+const billingEventColumns = db
+  .prepare(`PRAGMA table_info(billing_events)`)
+  .all() as Array<{ name: string }>;
+if (!billingEventColumns.some((c) => c.name === 'external_event_id')) {
+  db.exec(`ALTER TABLE billing_events ADD COLUMN external_event_id TEXT`);
+}
+db.exec(`
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_billing_events_external_id
+    ON billing_events (external_event_id)
+    WHERE external_event_id IS NOT NULL;
+`);
+
 interface UserRow {
   id: string;
   email: string;
@@ -374,6 +387,46 @@ export function getUserJobs(userId: string, limit = 25): CleanJobRecord[] {
   return rows.map(mapCleanJobRow);
 }
 
+export function updateJobCleanedData(params: {
+  jobId: string;
+  userId: string;
+  cleanedRows: CleanJobRecord['cleanedRows'];
+  cellDiffs: CleanJobRecord['cellDiffs'];
+  anomalies?: CleanJobRecord['anomalies'];
+  auditMetadata?: CleanJobRecord['auditMetadata'];
+}): CleanJobRecord | null {
+  const existing = db
+    .prepare('SELECT * FROM clean_jobs WHERE id = ? AND user_id = ?')
+    .get(params.jobId, params.userId) as CleanJobRow | undefined;
+
+  if (!existing) return null;
+
+  db.prepare(
+    `UPDATE clean_jobs
+     SET cleaned_rows_json = ?,
+         cell_diffs_json = ?,
+         anomalies_json = COALESCE(?, anomalies_json),
+         audit_metadata_json = COALESCE(?, audit_metadata_json)
+     WHERE id = ? AND user_id = ?`
+  ).run(
+    JSON.stringify(params.cleanedRows),
+    JSON.stringify(params.cellDiffs),
+    params.anomalies ? JSON.stringify(params.anomalies) : null,
+    params.auditMetadata ? JSON.stringify(params.auditMetadata) : null,
+    params.jobId,
+    params.userId
+  );
+
+  return getJobById(params.jobId);
+}
+
+export function deleteCleanJob(jobId: string, userId: string): boolean {
+  const result = db
+    .prepare('DELETE FROM clean_jobs WHERE id = ? AND user_id = ?')
+    .run(jobId, userId);
+  return result.changes > 0;
+}
+
 export function getUserUsageLogs(userId: string, limit = 50): UsageLogRecord[] {
   const rows = db
     .prepare('SELECT * FROM usage_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
@@ -406,6 +459,47 @@ export function getUserUsageLogs(userId: string, limit = 50): UsageLogRecord[] {
   }));
 }
 
+export function hasVerifiedLiveBillingGrant(userId: string): boolean {
+  const row = db
+    .prepare(
+      `SELECT id, payload_json
+       FROM billing_events
+       WHERE user_id = ?
+         AND provider = 'paddle'
+         AND plan_granted IN ('pro', 'token_pack')
+       ORDER BY created_at DESC
+       LIMIT 10`
+    )
+    .all(userId) as Array<{ id: string; payload_json: string }>;
+
+  return row.some((evt) => {
+    try {
+      const parsed = JSON.parse(evt.payload_json) as Record<string, unknown> | null;
+      if (!parsed) return false;
+      const mode = typeof parsed.mode === 'string' ? parsed.mode : '';
+      const tokenId = typeof parsed.paddleTokenId === 'string' ? parsed.paddleTokenId : '';
+      const eventId = typeof parsed.event_id === 'string' ? parsed.event_id : '';
+      if (
+        mode === 'live_verified_api' ||
+        mode === 'live_verified_webhook'
+      ) {
+        return true;
+      }
+      // Explicitly reject legacy sandbox or test-simulator records
+      if (
+        tokenId.includes('sandbox') ||
+        eventId.includes('test') ||
+        mode === 'verified_checkout'
+      ) {
+        return false;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  });
+}
+
 export function applyBillingUpgrade(params: {
   userId: string;
   provider: 'stripe' | 'paddle' | 'sandbox';
@@ -414,10 +508,20 @@ export function applyBillingUpgrade(params: {
   tokensToAdd?: number;
   amountCents: number;
   payload: unknown;
-}): QuotaSnapshot {
+  externalEventId?: string;
+}): { quota: QuotaSnapshot; alreadyProcessed: boolean } {
   const tx = db.transaction(() => {
     const user = getOrCreateUser(params.userId);
     const now = new Date().toISOString();
+
+    if (params.externalEventId) {
+      const existing = db
+        .prepare(`SELECT id FROM billing_events WHERE external_event_id = ?`)
+        .get(params.externalEventId) as { id: string } | undefined;
+      if (existing) {
+        return { alreadyProcessed: true };
+      }
+    }
 
     if (params.tier === 'pro') {
       db.prepare(
@@ -432,8 +536,8 @@ export function applyBillingUpgrade(params: {
     }
 
     db.prepare(
-      `INSERT INTO billing_events (id, user_id, provider, event_type, plan_granted, amount_cents, payload_json, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO billing_events (id, user_id, provider, event_type, plan_granted, amount_cents, payload_json, created_at, external_event_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       `evt_${crypto.randomUUID()}`,
       user.id,
@@ -442,12 +546,18 @@ export function applyBillingUpgrade(params: {
       params.tier,
       params.amountCents,
       JSON.stringify(params.payload),
-      now
+      now,
+      params.externalEventId ?? null
     );
+
+    return { alreadyProcessed: false };
   });
 
-  tx();
-  return getUserQuotaSnapshot(params.userId);
+  const result = tx();
+  return {
+    quota: getUserQuotaSnapshot(params.userId),
+    alreadyProcessed: result.alreadyProcessed,
+  };
 }
 
 export function applySubscriptionCanceled(params: {

@@ -97,7 +97,26 @@ interface VerifiedPaddleSubscriptionRecord {
   verifiedAt: string;
 }
 
-const VALID_PADDLE_SUBSCRIPTION_ID_RE = /^(sub_|txn_)[a-zA-Z0-9_-]{8,}$/;
+const VALID_PADDLE_LIVE_ID_RE = /^(sub|txn)_[a-z0-9]{20,}$/i;
+
+export interface LiveBillingConfig {
+  environment: 'production';
+  liveMode: boolean;
+  isConfigured: boolean;
+  checkoutReady: boolean;
+  clientToken: string | null;
+  proPriceId: string | null;
+  tokenPackPriceId: string | null;
+  webhookPath: string;
+  checks: {
+    apiKey: { configured: boolean; isSandboxKey: boolean };
+    webhookSecret: { configured: boolean };
+    clientToken: { configured: boolean; isSandboxToken: boolean };
+    proPriceId: { configured: boolean };
+    tokenPackPriceId: { configured: boolean };
+  };
+  missingConfig: string[];
+}
 
 export function createDefaultFreeQuota(): QuotaSnapshot {
   return {
@@ -127,11 +146,11 @@ export function getVerifiedPaddleSubscriptionToken(): string | null {
       parsed.provider === 'paddle' &&
       parsed.status === 'active' &&
       typeof parsed.subscriptionId === 'string' &&
-      VALID_PADDLE_SUBSCRIPTION_ID_RE.test(parsed.subscriptionId)
+      !/sandbox/i.test(parsed.subscriptionId) &&
+      VALID_PADDLE_LIVE_ID_RE.test(parsed.subscriptionId)
     ) {
       return parsed.subscriptionId;
     }
-    // Scrub invalid/malformed token records automatically
     window.localStorage.removeItem(PADDLE_SUBSCRIPTION_TOKEN_KEY);
     return null;
   } catch {
@@ -151,7 +170,7 @@ export function hasVerifiedPaddleSubscription(): boolean {
 export function saveVerifiedPaddleSubscriptionToken(subscriptionId: string): boolean {
   if (typeof window === 'undefined') return false;
   const trimmed = subscriptionId.trim();
-  if (!VALID_PADDLE_SUBSCRIPTION_ID_RE.test(trimmed)) {
+  if (/sandbox/i.test(trimmed) || !VALID_PADDLE_LIVE_ID_RE.test(trimmed)) {
     return false;
   }
   try {
@@ -189,23 +208,9 @@ export function clearAllProTokensFromStorage(): void {
 }
 
 export function enforceVerifiedSubscriptionOnQuota(quota: QuotaSnapshot): QuotaSnapshot {
-  const verified = hasVerifiedPaddleSubscription();
-  if (!verified && (quota.plan !== 'free' || quota.tokenBalance > 0 || quota.canExportProFormats)) {
-    const freeLimit = quota.freeCleansLimit || 3;
-    const freeUsed = Math.max(0, Math.min(freeLimit, quota.freeCleansUsedThisMonth || 0));
-    const freeRemaining = Math.max(0, freeLimit - freeUsed);
-    return {
-      ...quota,
-      plan: 'free',
-      tokenBalance: 0,
-      freeRowLimit: 50,
-      freeCleansUsedThisMonth: freeUsed,
-      freeCleansLimit: freeLimit,
-      remainingCleans: freeRemaining,
-      canProcessNewFile: freeUsed < freeLimit,
-      canExportProFormats: false,
-    };
-  }
+  // Server SQLite state is authoritative (only live-verified Paddle webhooks & API checks grant Pro).
+  // Scrub any stale legacy sandbox tokens from browser storage silently.
+  getVerifiedPaddleSubscriptionToken();
   return quota;
 }
 
@@ -493,7 +498,59 @@ function parseNumericLocal(val: string | undefined): number | null {
   return isParenNeg ? -Math.abs(num) : num;
 }
 
-function normalizeDateLocal(val: string): string {
+interface DateConsensusLocal {
+  monthCounts: Map<string, number>;
+  mdyVotes: number;
+  dmyVotes: number;
+}
+
+function buildDateConsensusLocal(dataRows: string[][], colIdx: number): DateConsensusLocal {
+  const monthCounts = new Map<string, number>();
+  let mdyVotes = 0;
+  let dmyVotes = 0;
+  const bump = (year: string, month: number) => {
+    if (month < 1 || month > 12) return;
+    const key = `${year}-${String(month).padStart(2, '0')}`;
+    monthCounts.set(key, (monthCounts.get(key) ?? 0) + 1);
+  };
+  for (const cols of dataRows) {
+    const s = String(cols[colIdx] ?? '').trim();
+    if (!s) continue;
+    const ymd = s.match(/^(\d{4})[./-](\d{1,2})[./-](\d{1,2})/);
+    if (ymd) {
+      bump(ymd[1], Number(ymd[2]));
+      continue;
+    }
+    const tp = s.match(/^(\d{1,2})([./-])(\d{1,2})\2(\d{2,4})$/);
+    if (tp) {
+      const p1 = Number(tp[1]);
+      const sep = tp[2];
+      const p2 = Number(tp[3]);
+      const yr = tp[4].length === 2 ? `20${tp[4]}` : tp[4];
+      if (p1 > 12 && p2 <= 12) {
+        dmyVotes++;
+        bump(yr, p2);
+      } else if (p2 > 12 && p1 <= 12) {
+        mdyVotes++;
+        bump(yr, p1);
+      } else if (sep === '.') {
+        dmyVotes++;
+        bump(yr, p2);
+      }
+      continue;
+    }
+    const cleaned = s.replace(/(\d+)(st|nd|rd|th)/i, '$1');
+    if (/[a-zA-Z]{3,}/.test(cleaned)) {
+      const parsed = new Date(cleaned);
+      if (!Number.isNaN(parsed.getTime())) {
+        bump(String(parsed.getFullYear()), parsed.getMonth() + 1);
+      }
+    }
+  }
+  return { monthCounts, mdyVotes, dmyVotes };
+}
+
+function normalizeDateLocal(val: string, consensus?: DateConsensusLocal): string {
   const s = val.trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
   // YYYY.MM.DD or YYYY/MM/DD
@@ -518,9 +575,23 @@ function normalizeDateLocal(val: string): string {
       day = p1;
       month = p2;
     } else {
-      // Prioritize YYYY-MM-DD / MM-DD-YYYY convention (e.g. "06-11-2026" -> "2026-06-11")
-      month = p1;
-      day = p2;
+      const mdyKey = `${year}-${String(p1).padStart(2, '0')}`;
+      const dmyKey = `${year}-${String(p2).padStart(2, '0')}`;
+      const mdyCluster = consensus?.monthCounts.get(mdyKey) ?? 0;
+      const dmyCluster = consensus?.monthCounts.get(dmyKey) ?? 0;
+      if (dmyCluster > mdyCluster) {
+        day = p1;
+        month = p2;
+      } else if (mdyCluster > dmyCluster) {
+        month = p1;
+        day = p2;
+      } else if (consensus && consensus.dmyVotes > consensus.mdyVotes) {
+        day = p1;
+        month = p2;
+      } else {
+        month = p1;
+        day = p2;
+      }
     }
     if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
       return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -719,6 +790,12 @@ async function runFallbackClean(file: File): Promise<{ job: CleanJob; quota: Quo
 
     const seenSignatures = new Map<string, number>();
     const hasCurrencyCol = primaryAmtIdx >= 0;
+    const dateConsensusByCol = new Map<number, DateConsensusLocal>();
+    schemaMappings.forEach((m, idx) => {
+      if (m.detectedType === 'date') {
+        dateConsensusByCol.set(idx, buildDateConsensusLocal(dataRows, idx));
+      }
+    });
 
     dataRows.forEach((cols, rIdx) => {
       const rawObj: Record<string, string> = {};
@@ -789,7 +866,7 @@ async function runFallbackClean(file: File): Promise<{ job: CleanJob; quota: Quo
             });
           }
         } else if (mapping.detectedType === 'date' && cleanVal) {
-          cleanVal = normalizeDateLocal(cleanVal);
+          cleanVal = normalizeDateLocal(cleanVal, dateConsensusByCol.get(cIdx));
         } else if (mapping.detectedType === 'currency' && cleanVal) {
           const rowCurFromCol =
             existingCurrencyColIdx >= 0
@@ -1624,12 +1701,31 @@ export async function downloadExportFile(
       };
     }
 
+    const neutralizeCsvCellLocal = (val: string, header: string) => {
+      if (!val) return val;
+      const first = val[0];
+      if (first === '=' || first === '@' || first === '\t' || first === '\r') return `'${val}`;
+      if (first === '+' || first === '-') {
+        const isPhone = /(phone|tel|mobile)/i.test(header);
+        if (isPhone && /^\+\d[\d\s()-]{6,}$/.test(val)) return val;
+        if (
+          !/^[+-](?:(?:CA|AU|US|NZ|HK|SG|C|A|S)?\$|€|£|¥|₹|CHF\s|INR\s|CAD\s|AUD\s|USD\s|EUR\s|GBP\s)?\d[\d.,]*$/.test(
+            val
+          )
+        ) {
+          return `'${val}`;
+        }
+      }
+      return val;
+    };
     const escapeCsv = (val: string) =>
       /[",\n]/.test(val) ? `"${val.replace(/"/g, '""')}"` : val;
     const lines = [
       job.cleanedHeaders.map(escapeCsv).join(','),
       ...exportCleanedRows.map((row) =>
-        job.cleanedHeaders.map((h) => escapeCsv(String(row[h] ?? ''))).join(',')
+        job.cleanedHeaders
+          .map((h) => escapeCsv(neutralizeCsvCellLocal(String(row[h] ?? ''), h)))
+          .join(',')
       ),
     ];
     const blob = new Blob([`\uFEFF${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' });
@@ -1640,98 +1736,179 @@ export async function downloadExportFile(
   }
 }
 
-export async function createCheckoutSession(params: {
-  plan: 'pro' | 'token_pack';
-  provider: 'stripe' | 'paddle';
-}): Promise<{
-  sessionId: string;
-  priceId?: string;
-  transactionId?: string;
-  canOpenPaddleOverlay?: boolean;
-  paddleFallbackReason?: string;
-  paddleErrorCode?: string;
-  suggestedCheckoutUrl?: string;
-  sandboxMode?: boolean;
-}> {
+export async function updateJobCell(params: {
+  jobId: string;
+  rowIndex: number;
+  column: string;
+  value: string;
+}): Promise<{ job: CleanJob }> {
   try {
-    const res = await fetch('/api/billing/checkout', {
-      method: 'POST',
+    const res = await fetch(`/api/jobs/${encodeURIComponent(params.jobId)}/cell`, {
+      method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
         'x-user-id': DEMO_USER_ID,
       },
-      body: JSON.stringify(params),
+      body: JSON.stringify({
+        rowIndex: params.rowIndex,
+        column: params.column,
+        value: params.value,
+      }),
     });
-    return await parseJsonResponse<{
-      sessionId: string;
-      priceId?: string;
-      transactionId?: string;
-      canOpenPaddleOverlay?: boolean;
-      paddleFallbackReason?: string;
-      paddleErrorCode?: string;
-      suggestedCheckoutUrl?: string;
-      sandboxMode?: boolean;
-    }>(res);
+    return await parseJsonResponse<{ job: CleanJob }>(res);
   } catch (err) {
     if (shouldUseMockFallback(err)) {
-      return { sessionId: `cs_local_${Date.now()}`, sandboxMode: true };
+      const idx = mockState.jobs.findIndex((j) => j.id === params.jobId);
+      if (idx < 0) throw new Error('Job record not found.');
+      const target = mockState.jobs[idx];
+      const nextRows = target.cleanedRows.map((r, rIdx) =>
+        rIdx === params.rowIndex ? { ...r, [params.column]: params.value } : r
+      );
+      const rawH =
+        target.schemaMappings.find((m) => m.normalizedHeader === params.column)?.rawHeader ||
+        params.column;
+      const rawVal = String(target.rawRows[params.rowIndex]?.[rawH] ?? '');
+      const nextDiffs = target.cellDiffs.filter(
+        (d) => !(d.rowIndex === params.rowIndex && d.column === params.column)
+      );
+      if (rawVal !== params.value) {
+        nextDiffs.push({
+          rowIndex: params.rowIndex,
+          column: params.column,
+          rawHeader: rawH,
+          rawValue: rawVal,
+          cleanedValue: params.value,
+          changeType: 'manual_override',
+        });
+      }
+      const updatedJob: CleanJob = { ...target, cleanedRows: nextRows, cellDiffs: nextDiffs };
+      mockState.jobs[idx] = updatedJob;
+      return { job: updatedJob };
     }
     throw err;
   }
 }
 
-export async function completeSandboxCheckout(params: {
-  plan: 'pro' | 'token_pack';
-  provider: 'stripe' | 'paddle';
-  paddleTokenId: string;
-}): Promise<{ ok: boolean; quota: QuotaSnapshot; message: string }> {
-  const trimmedToken = (params.paddleTokenId || '').trim();
-  if (!VALID_PADDLE_SUBSCRIPTION_ID_RE.test(trimmedToken)) {
-    throw new ApiBusinessError(402, {
-      error: 'PAYMENT_VERIFICATION_REQUIRED',
-      code: 'PAYMENT_VERIFICATION_REQUIRED',
-      requiredPlan: 'pro',
-      message: 'A verified Paddle checkout transaction is required to activate Pro.',
-      upgradeRequired: true,
+export async function deleteJob(jobId: string): Promise<{ ok: boolean }> {
+  try {
+    const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
+      method: 'DELETE',
+      headers: { 'x-user-id': DEMO_USER_ID },
     });
+    return await parseJsonResponse<{ ok: boolean }>(res);
+  } catch (err) {
+    if (shouldUseMockFallback(err)) {
+      mockState.jobs = mockState.jobs.filter((j) => j.id !== jobId);
+      return { ok: true };
+    }
+    throw err;
   }
+}
 
-  const res = await fetch('/api/billing/sandbox-complete', {
+export async function fetchBillingConfig(): Promise<LiveBillingConfig> {
+  const res = await fetch('/api/billing/config', {
+    headers: {
+      'x-user-id': DEMO_USER_ID,
+    },
+  });
+  return await parseJsonResponse<LiveBillingConfig>(res);
+}
+
+export async function createCheckoutSession(params: {
+  plan: 'pro' | 'token_pack';
+  provider?: 'paddle';
+}): Promise<{
+  sessionId: string;
+  environment: 'production';
+  liveMode: boolean;
+  priceId?: string;
+  transactionId?: string;
+  canOpenPaddleOverlay?: boolean;
+  suggestedCheckoutUrl?: string;
+  amountCents?: number;
+}> {
+  const res = await fetch('/api/billing/checkout', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'x-user-id': DEMO_USER_ID,
-      'x-paddle-subscription-token': trimmedToken,
+    },
+    body: JSON.stringify({ plan: params.plan, provider: 'paddle' }),
+  });
+  return await parseJsonResponse<{
+    sessionId: string;
+    environment: 'production';
+    liveMode: boolean;
+    priceId?: string;
+    transactionId?: string;
+    canOpenPaddleOverlay?: boolean;
+    suggestedCheckoutUrl?: string;
+    amountCents?: number;
+  }>(res);
+}
+
+export async function verifyLiveCheckout(params: {
+  transactionId?: string;
+  subscriptionId?: string;
+}): Promise<{ ok: boolean; verified: boolean; quota: QuotaSnapshot; message: string }> {
+  const txId = (params.transactionId || '').trim();
+  const subId = (params.subscriptionId || '').trim();
+
+  if (
+    (!txId || /sandbox/i.test(txId) || !VALID_PADDLE_LIVE_ID_RE.test(txId)) &&
+    (!subId || /sandbox/i.test(subId) || !VALID_PADDLE_LIVE_ID_RE.test(subId))
+  ) {
+    throw new ApiBusinessError(402, {
+      error: 'PAYMENT_VERIFICATION_REQUIRED',
+      code: 'PAYMENT_VERIFICATION_REQUIRED',
+      requiredPlan: 'pro',
+      message: 'A verified live Paddle payment is required to activate Pro.',
+      upgradeRequired: true,
+    });
+  }
+
+  const res = await fetch('/api/billing/verify-checkout', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-user-id': DEMO_USER_ID,
     },
     body: JSON.stringify({
-      plan: params.plan,
-      provider: params.provider,
-      paddleTokenId: trimmedToken,
+      transactionId: txId || undefined,
+      subscriptionId: subId || undefined,
     }),
   });
-  return await parseJsonResponse<{ ok: boolean; quota: QuotaSnapshot; message: string }>(res);
+  return await parseJsonResponse<{
+    ok: boolean;
+    verified: boolean;
+    quota: QuotaSnapshot;
+    message: string;
+  }>(res);
 }
 
 export async function fetchBillingStatus(): Promise<{
   quota: QuotaSnapshot;
   events: BillingEvent[];
+  liveMode?: boolean;
 }> {
-  const verifiedToken = getVerifiedPaddleSubscriptionToken();
   try {
     const res = await fetch('/api/billing/status', {
       headers: {
         'x-user-id': DEMO_USER_ID,
-        ...(verifiedToken ? { 'x-paddle-subscription-token': verifiedToken } : {}),
       },
     });
-    const data = await parseJsonResponse<{ quota: QuotaSnapshot; events: BillingEvent[] }>(res);
+    const data = await parseJsonResponse<{
+      quota: QuotaSnapshot;
+      events: BillingEvent[];
+      liveMode?: boolean;
+    }>(res);
     return {
       ...data,
       quota: enforceVerifiedSubscriptionOnQuota(data.quota),
     };
   } catch (err) {
     if (shouldUseMockFallback(err)) {
-      return { quota: syncMockQuotaFlags(), events: [...mockState.billingEvents] };
+      return { quota: syncMockQuotaFlags(), events: [...mockState.billingEvents], liveMode: true };
     }
     throw err;
   }
@@ -1740,7 +1917,6 @@ export async function fetchBillingStatus(): Promise<{
 export async function setDemoQuotaMode(
   mode: 'reset_free' | 'exhaust_free'
 ): Promise<{ ok: boolean; quota: QuotaSnapshot }> {
-  // Always clear all Pro / Paddle tokens from localStorage and reset to strict 50-row Free tier
   clearAllProTokensFromStorage();
   mockState.quota = createDefaultFreeQuota();
   if (mode === 'exhaust_free') {
@@ -1769,36 +1945,5 @@ export async function setDemoQuotaMode(
     }
     throw err;
   }
-}
-
-export async function dispatchTestWebhook(
-  provider: 'stripe' | 'paddle',
-  payload: unknown
-): Promise<{ received: boolean; provider: string; processedEvent?: string; quota: QuotaSnapshot }> {
-  const endpoint =
-    provider === 'stripe' ? '/api/billing/webhook/stripe' : '/api/billing/webhook/paddle';
-  const p = payload as {
-    event_type?: string;
-  };
-
-  if (provider === 'paddle' && p?.event_type === 'subscription.canceled') {
-    clearAllProTokensFromStorage();
-  }
-
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const data = await parseJsonResponse<{
-    received: boolean;
-    provider: string;
-    processedEvent?: string;
-    quota: QuotaSnapshot;
-  }>(res);
-  return {
-    ...data,
-    quota: enforceVerifiedSubscriptionOnQuota(data.quota),
-  };
 }
 

@@ -464,9 +464,247 @@ function sanitizeFormulaErrorTypos(text: string): string {
   return text.replace(/#DIV\/O!/gi, '#DIV/0!');
 }
 
+interface ColumnDateConsensus {
+  monthCounts: Map<string, number>;
+  mdyVotes: number;
+  dmyVotes: number;
+}
+
+function buildColumnDateConsensus(
+  rows: Record<string, string>[],
+  rawHeader: string
+): ColumnDateConsensus {
+  const monthCounts = new Map<string, number>();
+  let mdyVotes = 0;
+  let dmyVotes = 0;
+
+  const bumpMonth = (year: string, month: number) => {
+    if (month < 1 || month > 12) return;
+    const key = `${year}-${String(month).padStart(2, '0')}`;
+    monthCounts.set(key, (monthCounts.get(key) ?? 0) + 1);
+  };
+
+  for (const row of rows) {
+    const s = String(row[rawHeader] ?? '').trim();
+    if (!s || FORMULA_TOKEN_REGEX.test(s)) continue;
+
+    // Unambiguous ISO / YMD (YYYY-MM-DD, YYYY/MM/DD, YYYY.MM.DD)
+    const ymd = s.match(/^(\d{4})[./-](\d{1,2})[./-](\d{1,2})(?:[ T].*)?$/);
+    if (ymd) {
+      bumpMonth(ymd[1], Number(ymd[2]));
+      continue;
+    }
+
+    // Excel serial date
+    if (/^\d{5}(?:\.\d+)?$/.test(s)) {
+      const serial = Number(s);
+      if (serial >= 25569 && serial <= 73050) {
+        const dt = new Date(Math.round((serial - 25569) * 86400 * 1000));
+        if (!Number.isNaN(dt.getTime())) {
+          bumpMonth(String(dt.getUTCFullYear()), dt.getUTCMonth() + 1);
+          continue;
+        }
+      }
+    }
+
+    // 3-part numeric date
+    const threePart = s.match(/^(\d{1,2})([./-])(\d{1,2})\2(\d{2,4})$/);
+    if (threePart) {
+      const p1 = Number(threePart[1]);
+      const sep = threePart[2];
+      const p2 = Number(threePart[3]);
+      const year = threePart[4].length === 2 ? `20${threePart[4]}` : threePart[4];
+      if (p1 > 12 && p2 <= 12) {
+        dmyVotes++;
+        bumpMonth(year, p2);
+      } else if (p2 > 12 && p1 <= 12) {
+        mdyVotes++;
+        bumpMonth(year, p1);
+      } else if (sep === '.') {
+        // European dot convention (DD.MM.YYYY)
+        dmyVotes++;
+        bumpMonth(year, p2);
+      }
+      continue;
+    }
+
+    // Month name strings ("Nov 6 2026", "4 Nov 2026", "Jun 02, 2026")
+    const cleanedMonthStr = s.replace(/(\d+)(st|nd|rd|th)\b/gi, '$1');
+    if (/[a-zA-Z]{3,}/.test(cleanedMonthStr)) {
+      const parsed = new Date(cleanedMonthStr);
+      if (
+        !Number.isNaN(parsed.getTime()) &&
+        parsed.getFullYear() >= 1900 &&
+        parsed.getFullYear() <= 2100
+      ) {
+        bumpMonth(String(parsed.getFullYear()), parsed.getMonth() + 1);
+      }
+    }
+  }
+
+  return { monthCounts, mdyVotes, dmyVotes };
+}
+
+function colIndexToLetter(zeroBasedIdx: number): string {
+  let n = zeroBasedIdx + 1;
+  let out = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    out = String.fromCharCode(65 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+/**
+ * Pure recursive-descent arithmetic evaluator (zero eval/Function) supporting +, -, *, /,
+ * parentheses, unary signs, numeric literals, and same-row Excel cell references (e.g., =E2*F2).
+ */
+function evaluateSafeArithmeticFormula(
+  rawFormula: string,
+  rowValuesByColLetter: Map<string, number>
+): { value: number } | { error: string } | null {
+  const trimmed = rawFormula.trim();
+  if (!trimmed.startsWith('=')) return null;
+  const expr = trimmed.slice(1).trim();
+  if (!expr || expr.length > 160) return null;
+  if (FORMULA_TOKEN_REGEX.test(trimmed)) return null;
+
+  // Tokenize numbers, operators, parens, and simple cell references (e.g., E2, $E$2)
+  type Tok =
+    | { kind: 'num'; val: number }
+    | { kind: 'op'; val: '+' | '-' | '*' | '/' }
+    | { kind: 'lparen' }
+    | { kind: 'rparen' };
+
+  const tokens: Tok[] = [];
+  let i = 0;
+  while (i < expr.length) {
+    const ch = expr[i];
+    if (/\s/.test(ch)) {
+      i++;
+      continue;
+    }
+    if (ch === '+' || ch === '-' || ch === '*' || ch === '/') {
+      tokens.push({ kind: 'op', val: ch });
+      i++;
+      continue;
+    }
+    if (ch === '(') {
+      tokens.push({ kind: 'lparen' });
+      i++;
+      continue;
+    }
+    if (ch === ')') {
+      tokens.push({ kind: 'rparen' });
+      i++;
+      continue;
+    }
+    if (/\d|\./.test(ch)) {
+      let j = i;
+      while (j < expr.length && /[\d.]/.test(expr[j])) j++;
+      const numStr = expr.slice(i, j);
+      const parsed = Number(numStr);
+      if (!Number.isFinite(parsed)) return null;
+      tokens.push({ kind: 'num', val: parsed });
+      i = j;
+      continue;
+    }
+    // Cell reference like E2 or $E$2
+    const refMatch = expr.slice(i).match(/^\$?([A-Za-z]{1,3})\$?(\d{1,7})/);
+    if (refMatch) {
+      const colLetter = refMatch[1].toUpperCase();
+      const val = rowValuesByColLetter.get(colLetter);
+      if (val === undefined || !Number.isFinite(val)) return null;
+      tokens.push({ kind: 'num', val });
+      i += refMatch[0].length;
+      continue;
+    }
+    // Unsupported function or token — bail safely
+    return null;
+  }
+
+  if (tokens.length === 0) return null;
+
+  let pos = 0;
+  let divByZero = false;
+
+  const parseExpr = (): number | null => {
+    let left = parseTerm();
+    if (left === null) return null;
+    while (pos < tokens.length) {
+      const tok = tokens[pos];
+      if (tok.kind === 'op' && (tok.val === '+' || tok.val === '-')) {
+        pos++;
+        const right = parseTerm();
+        if (right === null) return null;
+        left = tok.val === '+' ? left + right : left - right;
+      } else {
+        break;
+      }
+    }
+    return left;
+  };
+
+  const parseTerm = (): number | null => {
+    let left = parseFactor();
+    if (left === null) return null;
+    while (pos < tokens.length) {
+      const tok = tokens[pos];
+      if (tok.kind === 'op' && (tok.val === '*' || tok.val === '/')) {
+        pos++;
+        const right = parseFactor();
+        if (right === null) return null;
+        if (tok.val === '/') {
+          if (right === 0) {
+            divByZero = true;
+            return null;
+          }
+          left = left / right;
+        } else {
+          left = left * right;
+        }
+      } else {
+        break;
+      }
+    }
+    return left;
+  };
+
+  const parseFactor = (): number | null => {
+    const tok = tokens[pos];
+    if (!tok) return null;
+    if (tok.kind === 'op' && (tok.val === '+' || tok.val === '-')) {
+      pos++;
+      const inner = parseFactor();
+      if (inner === null) return null;
+      return tok.val === '-' ? -inner : inner;
+    }
+    if (tok.kind === 'lparen') {
+      pos++;
+      const inner = parseExpr();
+      if (inner === null) return null;
+      if (tokens[pos]?.kind !== 'rparen') return null;
+      pos++;
+      return inner;
+    }
+    if (tok.kind === 'num') {
+      pos++;
+      return tok.val;
+    }
+    return null;
+  };
+
+  const result = parseExpr();
+  if (divByZero) return { error: '#DIV/0!' };
+  if (result === null || pos !== tokens.length || !Number.isFinite(result)) return null;
+  return { value: Number(result.toFixed(4)) };
+}
+
 function normalizeDateDeterministic(
   rawVal: string,
-  dateFormatHint: DetectedPatternRules['dateFormatHint']
+  dateFormatHint: DetectedPatternRules['dateFormatHint'],
+  consensus?: ColumnDateConsensus
 ): { value: string; warning?: string } {
   const s = rawVal.trim();
   if (!s) return { value: '' };
@@ -517,13 +755,33 @@ function normalizeDateDeterministic(
       // European dot-separated dates (e.g. 12.11.2026 -> Nov 12, 2026)
       day = p1;
       month = p2;
-    } else if (dateFormatHint === 'DMY') {
-      day = p1;
-      month = p2;
     } else {
-      // Prioritize ledger's established YYYY-MM-DD / MM-DD-YYYY convention (e.g. "06-11-2026" -> "2026-06-11")
-      month = p1;
-      day = p2;
+      // Ambiguous (both <= 12): check Ledger-Consensus dominant (year, month) cluster first!
+      const mdyKey = `${year}-${String(p1).padStart(2, '0')}`;
+      const dmyKey = `${year}-${String(p2).padStart(2, '0')}`;
+      const mdyCluster = consensus?.monthCounts.get(mdyKey) ?? 0;
+      const dmyCluster = consensus?.monthCounts.get(dmyKey) ?? 0;
+
+      if (dmyCluster > mdyCluster) {
+        day = p1;
+        month = p2;
+      } else if (mdyCluster > dmyCluster) {
+        month = p1;
+        day = p2;
+      } else if (consensus && consensus.dmyVotes > consensus.mdyVotes) {
+        day = p1;
+        month = p2;
+      } else if (consensus && consensus.mdyVotes > consensus.dmyVotes) {
+        month = p1;
+        day = p2;
+      } else if (dateFormatHint === 'DMY') {
+        day = p1;
+        month = p2;
+      } else {
+        // Default to standard MM-DD-YYYY
+        month = p1;
+        day = p2;
+      }
     }
 
     if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
@@ -957,10 +1215,12 @@ function reconcileTabularRowsAndAudit(params: {
 
   const dateColIndices = new Set<number>();
   const phoneColIndices = new Set<number>();
+  const dateConsensusByCol = new Map<number, ColumnDateConsensus>();
   schemaMappings.forEach((m, idx) => {
     const combined = `${m.rawHeader} ${m.normalizedHeader}`.toLowerCase();
     if (m.detectedType === 'date' || /\bdate\b|_date|^dt$/i.test(combined)) {
       dateColIndices.add(idx);
+      dateConsensusByCol.set(idx, buildColumnDateConsensus(parsed.rows, m.rawHeader));
     }
     if (m.detectedType === 'phone' || /(phone|tel|mobile|whatsapp)/i.test(combined)) {
       phoneColIndices.add(idx);
@@ -1068,21 +1328,40 @@ function reconcileTabularRowsAndAudit(params: {
     const rowPrefix = txnLabel ? `Row ${rIdx + 1} (${txnLabel})` : `Row ${rIdx + 1}`;
     let rowLeakageCounted = false;
 
-    // 1. Guarantee ISO-8601 (YYYY-MM-DD) dates across all rows
+    // 1. Guarantee ISO-8601 (YYYY-MM-DD) dates across all rows with Ledger-Consensus disambiguation
     for (const cIdx of dateColIndices) {
       const m = schemaMappings[cIdx];
       const rawVal = String(rawRow[m.rawHeader] ?? '').trim();
       const curVal = String(cleanRow[m.normalizedHeader] ?? '').trim();
       if (!rawVal || FORMULA_TOKEN_REGEX.test(rawVal)) continue;
 
+      const colConsensus = dateConsensusByCol.get(cIdx);
+      const isAmbiguousThreePart = /^(\d{1,2})([/-])(\d{1,2})\2(\d{2,4})$/.test(rawVal);
+
       if (!/^\d{4}-\d{2}-\d{2}$/.test(curVal)) {
-        const fromCur = curVal ? normalizeDateDeterministic(curVal, dateFormatHint) : null;
+        const fromCur = curVal
+          ? normalizeDateDeterministic(curVal, dateFormatHint, colConsensus)
+          : null;
         if (fromCur && /^\d{4}-\d{2}-\d{2}$/.test(fromCur.value)) {
           cleanRow[m.normalizedHeader] = fromCur.value;
         } else {
-          const fromRaw = normalizeDateDeterministic(rawVal, dateFormatHint);
+          const fromRaw = normalizeDateDeterministic(rawVal, dateFormatHint, colConsensus);
           if (/^\d{4}-\d{2}-\d{2}$/.test(fromRaw.value)) {
             cleanRow[m.normalizedHeader] = fromRaw.value;
+          }
+        }
+      } else if (isAmbiguousThreePart && colConsensus) {
+        // Reconcile ambiguous raw dates against the ledger's established dominant month cluster
+        const consensusResolved = normalizeDateDeterministic(rawVal, dateFormatHint, colConsensus);
+        if (
+          /^\d{4}-\d{2}-\d{2}$/.test(consensusResolved.value) &&
+          consensusResolved.value !== curVal
+        ) {
+          const curMonthCount = colConsensus.monthCounts.get(curVal.slice(0, 7)) ?? 0;
+          const consensusMonthCount =
+            colConsensus.monthCounts.get(consensusResolved.value.slice(0, 7)) ?? 0;
+          if (consensusMonthCount > curMonthCount) {
+            cleanRow[m.normalizedHeader] = consensusResolved.value;
           }
         }
       }
@@ -1107,18 +1386,76 @@ function reconcileTabularRowsAndAudit(params: {
       }
     }
 
-    // 3. Detect & auto-calculate formula errors (=#REF!, =#DIV/0!, =#VALUE!, etc.)
+    // Build same-row numeric lookup by Excel column letter (A, B, C...) for safe arithmetic formula evaluation
+    const rowValuesByColLetter = new Map<string, number>();
+    for (let cIdx = 0; cIdx < schemaMappings.length; cIdx++) {
+      const m = schemaMappings[cIdx];
+      const numVal =
+        parseNumericValue(cleanRow[m.normalizedHeader]) ?? parseNumericValue(rawRow[m.rawHeader]);
+      if (numVal !== null) {
+        rowValuesByColLetter.set(colIndexToLetter(cIdx), numVal);
+      }
+    }
+
+    // 3. Detect & auto-calculate formula errors (=#REF!, =#DIV/0!, =#VALUE!) and uncalculated arithmetic formulas (=120*5, =E2*F2)
     for (let cIdx = 0; cIdx < schemaMappings.length; cIdx++) {
       const m = schemaMappings[cIdx];
       const rawVal = String(rawRow[m.rawHeader] ?? '').trim();
       const curVal = String(cleanRow[m.normalizedHeader] ?? '').trim();
       const parserFe = formulaErrorMap.get(`${rIdx}:${m.rawHeader}`);
 
+      // Safe evaluation of raw arithmetic formulas without cached values (e.g. "=120*5", "=(450+50)*1.08", "=E2*F2")
+      const candidateRawFormula =
+        rawVal.startsWith('=') && !FORMULA_TOKEN_REGEX.test(rawVal)
+          ? rawVal
+          : curVal.startsWith('=') && !FORMULA_TOKEN_REGEX.test(curVal)
+          ? curVal
+          : '';
+      if (candidateRawFormula && !parserFe) {
+        const curNum = parseNumericValue(curVal);
+        if (curNum === null || curVal.startsWith('=')) {
+          const evaluated = evaluateSafeArithmeticFormula(candidateRawFormula, rowValuesByColLetter);
+          if (evaluated && 'value' in evaluated) {
+            const evalVal = evaluated.value;
+            const inheritedCur =
+              (existingCurrencyIdx >= 0
+                ? detectCurrencyCode(rawRow[schemaMappings[existingCurrencyIdx].rawHeader])
+                : null) ||
+              detectCurrencyCode(m.rawHeader) ||
+              (unitPriceColIdx >= 0
+                ? detectCurrencyCode(rawRow[schemaMappings[unitPriceColIdx].rawHeader])
+                : null) ||
+              dominantCurrency;
+            const formattedEval = currencyColIndices.has(cIdx)
+              ? formatCurrencyPreservingSymbol(evalVal, inheritedCur)
+              : Number.isInteger(evalVal)
+              ? String(evalVal)
+              : String(Number(evalVal.toFixed(2)));
+            cleanRow[m.normalizedHeader] = formattedEval;
+            rowValuesByColLetter.set(colIndexToLetter(cIdx), evalVal);
+            criticalFormulaAnomalies.push({
+              id: `anom_feval_${rIdx}_${cIdx}_${crypto.randomUUID().slice(0, 6)}`,
+              severity: 'fixed',
+              category: 'Formula Auto-Evaluated [Auto-Repaired]',
+              location: `${rowPrefix}, ${m.normalizedHeader}`,
+              rawValue: candidateRawFormula,
+              suggestedOrFixedValue: `${formattedEval} [Auto-Repaired]`,
+              explanation: `Uncalculated formula "${candidateRawFormula}" evaluated safely via deterministic arithmetic engine to ${formattedEval}.`,
+            });
+            continue;
+          } else if (evaluated && 'error' in evaluated) {
+            // Division by zero inside raw formula -> flow into standard #DIV/0! auto-repair below
+            cleanRow[m.normalizedHeader] = evaluated.error;
+          }
+        }
+      }
+
+      const postCurVal = String(cleanRow[m.normalizedHeader] ?? '').trim();
       const isFormulaErr =
         Boolean(parserFe) ||
         FORMULA_TOKEN_REGEX.test(rawVal) ||
-        FORMULA_TOKEN_REGEX.test(curVal) ||
-        /^\[ERROR:\s*#/i.test(curVal);
+        FORMULA_TOKEN_REGEX.test(postCurVal) ||
+        /^\[ERROR:\s*#/i.test(postCurVal);
 
       if (!isFormulaErr) continue;
 
@@ -1126,9 +1463,9 @@ function reconcileTabularRowsAndAudit(params: {
         parserFe?.errorToken ||
         (FORMULA_TOKEN_REGEX.test(rawVal)
           ? stripFormulaLeadingEquals(rawVal)
-          : FORMULA_TOKEN_REGEX.test(curVal)
-          ? stripFormulaLeadingEquals(curVal)
-          : curVal.replace(/^\[ERROR:\s*|\]$/gi, '').trim().toUpperCase()) ||
+          : FORMULA_TOKEN_REGEX.test(postCurVal)
+          ? stripFormulaLeadingEquals(postCurVal)
+          : postCurVal.replace(/^\[ERROR:\s*|\]$/gi, '').trim().toUpperCase()) ||
         '#ERROR!';
 
       const rawDisplay = rawVal || parserFe?.formula || errorToken;
@@ -1851,6 +2188,12 @@ export async function runDeterministicTabularEngine(params: {
 
   const patterns = inferDeterministicPatterns(parsed, schemaMappings);
   const documentCategory = inferDocumentCategoryDeterministic(params.fileName, schemaMappings);
+  const dateConsensusByCol = new Map<number, ColumnDateConsensus>();
+  schemaMappings.forEach((m, idx) => {
+    if (m.detectedType === 'date') {
+      dateConsensusByCol.set(idx, buildColumnDateConsensus(parsed.rows, m.rawHeader));
+    }
+  });
 
   const allCleanedRows: Record<string, string>[] = new Array(parsed.rows.length);
   const allAnomalies: AnomalyItem[] = [];
@@ -1886,7 +2229,11 @@ export async function runDeterministicTabularEngine(params: {
 
         switch (mapping.detectedType) {
           case 'date': {
-            const res = normalizeDateDeterministic(rawVal, patterns.dateFormatHint);
+            const res = normalizeDateDeterministic(
+              rawVal,
+              patterns.dateFormatHint,
+              dateConsensusByCol.get(cIdx)
+            );
             cleanVal = res.value;
             warning = res.warning;
             break;
@@ -2225,6 +2572,12 @@ Return one schemaMapping entry for EVERY rawHeader in exact column order.`;
   }
 
   // Deterministic chunked normalization across all rows with event-loop yielding
+  const dateConsensusByCol = new Map<number, ColumnDateConsensus>();
+  schemaMappings.forEach((m, idx) => {
+    if (m.detectedType === 'date') {
+      dateConsensusByCol.set(idx, buildColumnDateConsensus(parsed.rows, m.rawHeader));
+    }
+  });
   const seenSignatures = new Set<string>();
   let duplicateRowsCount = 0;
 
@@ -2244,7 +2597,11 @@ Return one schemaMapping entry for EVERY rawHeader in exact column order.`;
 
         switch (mapping.detectedType) {
           case 'date': {
-            const res = normalizeDateDeterministic(rawVal, patterns.dateFormatHint);
+            const res = normalizeDateDeterministic(
+              rawVal,
+              patterns.dateFormatHint,
+              dateConsensusByCol.get(cIdx)
+            );
             cleanVal = res.value;
             warning = res.warning;
             break;

@@ -6,12 +6,14 @@ import express from 'express';
 import multer from 'multer';
 import {
   consumeCleanCreditAndLog,
+  deleteCleanJob,
   getJobById,
   getOrCreateUser,
   getUserJobs,
   getUserUsageLogs,
   logExportAction,
   saveCleanJob,
+  updateJobCleanedData,
 } from './server/db.ts';
 import {
   checkCleanQuota,
@@ -47,15 +49,41 @@ const upload = multer({
 async function startServer() {
   const app = express();
 
-  // Paddle webhook requires the raw request body for HMAC SHA-256 signature verification
+  // Paddle and Stripe webhooks require raw request bytes for HMAC SHA-256 signature verification
   app.use('/api/billing/webhook/paddle', express.raw({ type: 'application/json', limit: '2mb' }));
+  app.use('/api/billing/webhook/stripe', express.raw({ type: 'application/json', limit: '2mb' }));
 
   app.use(express.json({ limit: '200mb' }));
   app.use(express.urlencoded({ limit: '200mb', extended: true }));
 
-  // CORS middleware for local dev, Vite proxy, and preview containers
+  const isAllowedCorsOrigin = (origin: string, reqHost?: string): boolean => {
+    try {
+      const parsed = new URL(origin);
+      const host = parsed.hostname.toLowerCase();
+      if (host === 'localhost' || host === '127.0.0.1') return true;
+      if (reqHost && parsed.host.toLowerCase() === reqHost.toLowerCase()) return true;
+      if (host.endsWith('.run.app') || host.endsWith('.aistudio.google.com')) return true;
+      if (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL') {
+        try {
+          if (new URL(process.env.APP_URL).origin === parsed.origin) return true;
+        } catch {
+          // Ignore malformed APP_URL
+        }
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  };
+
+  // Scoped CORS middleware for local dev, Vite proxy, and preview containers
   app.use('/api', (req, res, next) => {
-    res.setHeader('Access-Control-Allow-Origin', req.header('origin') || '*');
+    const origin = req.header('origin');
+    const reqHost = req.header('x-forwarded-host') || req.header('host');
+    if (origin && isAllowedCorsOrigin(origin, reqHost)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.setHeader(
       'Access-Control-Allow-Headers',
@@ -194,13 +222,162 @@ async function startServer() {
     res.json({ jobs });
   });
 
+  const parseFinancialNumeric = (raw: string | undefined): number | null => {
+    if (!raw) return null;
+    const t = String(raw).trim();
+    if (!t || t.startsWith('=') || t.startsWith('[ERROR') || t === '[MISSING]' || t.endsWith('%')) {
+      return null;
+    }
+    const neg = /^\(.*\)$/.test(t);
+    let cleaned = t
+      .replace(/([-(\s\u00A0]|^)(?:CA|AU|US|NZ|HK|SG|C|A|S)\$/gi, '$1')
+      .replace(/\b(USD|EUR|GBP|CAD|AUD|JPY|CHF|NZD|SGD|HKD|PKR|INR|AED|SAR|RS\.?)\b/gi, '')
+      .replace(/[$€£¥₹₩₽\s\u00A0()]/g, '');
+    if (/^-?\d{1,3}(\.\d{3})*,\d{1,2}$/.test(cleaned) || /^-?\d+,\d{1,2}$/.test(cleaned)) {
+      cleaned = cleaned.replace(/\./g, '').replace(',', '.');
+    } else {
+      cleaned = cleaned.replace(/,/g, '');
+    }
+    if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return null;
+    const parsed = Number(cleaned);
+    return Number.isFinite(parsed) ? (neg ? -Math.abs(parsed) : parsed) : null;
+  };
+
   app.get('/api/jobs/:jobId', (req, res) => {
-    const job = getJobById(req.params.jobId);
-    if (!job) {
+    const userId = resolveUserId(req);
+    const job = getJobById(String(req.params.jobId));
+    if (!job || job.userId !== userId) {
       res.status(404).json({ error: 'Clean job not found.' });
       return;
     }
     res.json({ job });
+  });
+
+  // Inline Manual Override endpoint — persists verified cell corrections & recalculates audit totals
+  app.patch('/api/jobs/:jobId/cell', (req, res) => {
+    const userId = resolveUserId(req);
+    const job = getJobById(String(req.params.jobId));
+    if (!job || job.userId !== userId) {
+      res.status(404).json({ error: 'Clean job not found.' });
+      return;
+    }
+
+    const body = req.body as { rowIndex?: unknown; column?: unknown; value?: unknown } | undefined;
+    const rowIndex = Number(body?.rowIndex);
+    const column = typeof body?.column === 'string' ? body.column.trim() : '';
+    const nextValue = typeof body?.value === 'string' ? body.value : String(body?.value ?? '');
+
+    if (
+      !Number.isInteger(rowIndex) ||
+      rowIndex < 0 ||
+      rowIndex >= job.cleanedRows.length ||
+      !column ||
+      !job.cleanedHeaders.includes(column) ||
+      column === 'raw_amount'
+    ) {
+      res.status(400).json({ error: 'Invalid rowIndex or editable column specified.' });
+      return;
+    }
+
+    const updatedRows = job.cleanedRows.map((r, idx) => (idx === rowIndex ? { ...r } : r));
+    const targetRow = updatedRows[rowIndex];
+    const trimmedVal = nextValue.trim();
+    targetRow[column] = trimmedVal;
+
+    // Keep normalized_amount and primary amount column synchronized on manual edit
+    const primaryAmtCol =
+      job.schemaMappings.find(
+        (m) =>
+          m.normalizedHeader !== 'raw_amount' &&
+          m.normalizedHeader !== 'normalized_amount' &&
+          (m.detectedType === 'currency' ||
+            /\b(total[\s_-]?amount|line[\s_-]?total|total|amount|revenue|mrr|balance)\b/i.test(
+              m.normalizedHeader
+            )) &&
+          !/unit[\s_-]?price|tax|rate/i.test(m.normalizedHeader)
+      )?.normalizedHeader || null;
+
+    if (column === 'normalized_amount' && primaryAmtCol && primaryAmtCol in targetRow) {
+      targetRow[primaryAmtCol] = trimmedVal;
+    } else if (primaryAmtCol && column === primaryAmtCol && 'normalized_amount' in targetRow) {
+      targetRow.normalized_amount = trimmedVal;
+    }
+
+    const mapping = job.schemaMappings.find((m) => m.normalizedHeader === column);
+    const rawHeader = mapping?.rawHeader || column;
+    const rawValue = String(job.rawRows[rowIndex]?.[rawHeader] ?? '');
+
+    const updatedDiffs = job.cellDiffs.filter(
+      (d) => !(d.rowIndex === rowIndex && d.column === column)
+    );
+    if (trimmedVal !== rawValue) {
+      updatedDiffs.push({
+        rowIndex,
+        column,
+        rawHeader,
+        rawValue,
+        cleanedValue: trimmedVal,
+        changeType: 'manual_override',
+      });
+    }
+
+    // Recalculate outputSum, reconciledVariance & confidence score cleanly
+    let updatedMeta = job.auditMetadata ? { ...job.auditMetadata } : undefined;
+    if (updatedMeta) {
+      const sumCol =
+        (updatedMeta.primaryAmountColumn && job.cleanedHeaders.includes(updatedMeta.primaryAmountColumn)
+          ? updatedMeta.primaryAmountColumn
+          : null) ||
+        (job.cleanedHeaders.includes('normalized_amount') ? 'normalized_amount' : primaryAmtCol);
+      if (sumCol) {
+        let outSum = 0;
+        for (const r of updatedRows) {
+          const parsed = parseFinancialNumeric(r[sumCol]);
+          if (parsed !== null) outSum += parsed;
+        }
+        updatedMeta.outputSum = Number(outSum.toFixed(2));
+        updatedMeta.reconciledVariance = Number(
+          (updatedMeta.outputSum - updatedMeta.inputSum).toFixed(2)
+        );
+      }
+      const activeCols = job.cleanedHeaders.filter((h) => h !== 'raw_amount');
+      const totalCells = Math.max(1, updatedRows.length * Math.max(1, activeCols.length));
+      const unresolved = updatedRows.reduce(
+        (acc, r) =>
+          acc + activeCols.filter((h) => /^\[ERROR:/i.test(String(r[h] ?? '').trim())).length,
+        0
+      );
+      updatedMeta.reconciliationConfidenceScore =
+        unresolved === 0
+          ? 100.0
+          : Number(Math.max(0, Math.min(100, ((totalCells - unresolved) / totalCells) * 100)).toFixed(1));
+    }
+
+    const saved = updateJobCleanedData({
+      jobId: job.id,
+      userId,
+      cleanedRows: updatedRows,
+      cellDiffs: updatedDiffs,
+      auditMetadata: updatedMeta,
+    });
+
+    if (!saved) {
+      res.status(404).json({ error: 'Clean job not found.' });
+      return;
+    }
+
+    res.json({ job: saved });
+  });
+
+  // Delete historical clean job (GDPR Right to Erasure, ownership verified)
+  app.delete('/api/jobs/:jobId', (req, res) => {
+    const userId = resolveUserId(req);
+    const deleted = deleteCleanJob(String(req.params.jobId), userId);
+    if (!deleted) {
+      res.status(404).json({ error: 'Clean job not found.' });
+      return;
+    }
+    res.json({ ok: true, jobId: String(req.params.jobId) });
   });
 
   // Helper: honor user-selected excluded duplicate rows (?excludeRows=3,7 or body.excludeRows)
@@ -222,8 +399,20 @@ async function startServer() {
     }
     if (excludedSet.size === 0) return job;
 
-    const filteredCleanedRows = job.cleanedRows.filter((_, idx) => !excludedSet.has(idx));
-    const filteredRawRows = job.rawRows.filter((_, idx) => !excludedSet.has(idx));
+    const indexMap = new Map<number, number>();
+    const filteredCleanedRows: typeof job.cleanedRows = [];
+    const filteredRawRows: typeof job.rawRows = [];
+    for (let idx = 0; idx < job.cleanedRows.length; idx++) {
+      if (excludedSet.has(idx)) continue;
+      indexMap.set(idx, filteredCleanedRows.length);
+      filteredCleanedRows.push(job.cleanedRows[idx]);
+      filteredRawRows.push(job.rawRows[idx] ?? {});
+    }
+
+    // Remap cellDiffs rowIndex so XLSX highlights stay 100% aligned with surviving rows
+    const remappedDiffs = job.cellDiffs
+      .filter((d) => indexMap.has(d.rowIndex))
+      .map((d) => ({ ...d, rowIndex: indexMap.get(d.rowIndex)! }));
 
     let adjustedOutputSum = job.auditMetadata?.outputSum ?? 0;
     let adjustedVariance = job.auditMetadata?.reconciledVariance ?? 0;
@@ -240,27 +429,24 @@ async function startServer() {
     if (primaryCol && job.auditMetadata) {
       let sum = 0;
       for (const row of filteredCleanedRows) {
-        const raw = String(row[primaryCol] ?? '').trim();
-        if (!raw || raw.startsWith('[ERROR') || raw.endsWith('%')) continue;
-        const neg = /^\(.*\)$/.test(raw);
-        const cleanedNum = raw
-          .replace(/\b(USD|EUR|GBP|CAD|AUD|JPY|CHF|NZD|SGD|HKD|PKR|INR)\b/gi, '')
-          .replace(/(CA\$|AU\$|US\$|NZ\$|HK\$|S\$|C\$|A\$|Rs\.?)/gi, '')
-          .replace(/[$,€£¥₹\s()]/g, '');
-        if (/^-?\d+(\.\d+)?$/.test(cleanedNum)) {
-          const parsed = Number(cleanedNum);
-          if (Number.isFinite(parsed)) sum += neg ? -Math.abs(parsed) : parsed;
-        }
+        const parsed = parseFinancialNumeric(row[primaryCol]);
+        if (parsed !== null) sum += parsed;
       }
       adjustedOutputSum = Number(sum.toFixed(2));
       adjustedVariance = Number((adjustedOutputSum - job.auditMetadata.inputSum).toFixed(2));
     }
 
+    const excludedNote = ` (${excludedSet.size} duplicate row${excludedSet.size > 1 ? 's' : ''} excluded prior to export.)`;
+
     return {
       ...job,
       rawRows: filteredRawRows,
       cleanedRows: filteredCleanedRows,
+      cellDiffs: remappedDiffs,
       rowCount: filteredCleanedRows.length,
+      executiveSummary: job.executiveSummary.includes('excluded prior to export')
+        ? job.executiveSummary
+        : `${job.executiveSummary}${excludedNote}`,
       auditMetadata: job.auditMetadata
         ? {
             ...job.auditMetadata,
@@ -278,7 +464,7 @@ async function startServer() {
       const body = req.body as { jobId?: string; excludeRows?: unknown } | undefined;
       const jobId = String(body?.jobId || '').trim();
       const rawJob = jobId ? getJobById(jobId) : null;
-      if (!rawJob) {
+      if (!rawJob || rawJob.userId !== req.docuUserId) {
         res.status(404).json({ error: 'Clean job not found.' });
         return;
       }
@@ -312,7 +498,7 @@ async function startServer() {
       const body = req.body as { jobId?: string; excludeRows?: unknown } | undefined;
       const jobId = String(body?.jobId || '').trim();
       const rawJob = jobId ? getJobById(jobId) : null;
-      if (!rawJob) {
+      if (!rawJob || rawJob.userId !== req.docuUserId) {
         res.status(404).json({ error: 'Clean job not found.' });
         return;
       }
@@ -346,7 +532,7 @@ async function startServer() {
     try {
       const userId = req.docuUserId!;
       const rawJob = getJobById(String(req.params.jobId));
-      if (!rawJob) {
+      if (!rawJob || rawJob.userId !== userId) {
         res.status(404).json({ error: 'Clean job not found.' });
         return;
       }
@@ -393,7 +579,7 @@ async function startServer() {
       const format = String(req.params.format).toLowerCase();
       const rawJob = getJobById(jobId);
 
-      if (!rawJob) {
+      if (!rawJob || rawJob.userId !== req.docuUserId) {
         res.status(404).json({ error: 'Clean job not found.' });
         return;
       }

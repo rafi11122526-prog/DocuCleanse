@@ -1,27 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Paddle } from '@paddle/paddle-js';
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
+  CheckCircle2,
   Crown,
   Loader2,
   Lock,
+  RefreshCw,
   ShieldCheck,
-  Zap,
 } from 'lucide-react';
+import { createCheckoutSession, type LiveBillingConfig } from '../services/api';
 
 interface CheckoutViewProps {
   plan: 'pro' | 'token_pack';
-  priceId: string;
   userId: string;
-  isSandbox: boolean;
+  billingConfig: LiveBillingConfig | null;
   checkoutLoaded: boolean;
   checkoutError: string | null;
+  verifyingPayment: boolean;
   ensurePaddleInstance: () => Promise<Paddle | null>;
   onSwitchPlan: (plan: 'pro' | 'token_pack') => void;
   onBackToWorkspace: () => void;
-  onSandboxMockUpgrade: (plan: 'pro' | 'token_pack') => Promise<void>;
-  bypassSubmitting: boolean;
 }
 
 const CHECKOUT_FEATURES = [
@@ -34,32 +35,57 @@ const CHECKOUT_FEATURES = [
 
 export function CheckoutView({
   plan,
-  priceId,
   userId,
-  isSandbox,
+  billingConfig,
   checkoutLoaded,
   checkoutError,
+  verifyingPayment,
   ensurePaddleInstance,
   onSwitchPlan,
   onBackToWorkspace,
-  onSandboxMockUpgrade,
-  bypassSubmitting,
 }: CheckoutViewProps) {
   const [initializingFrame, setInitializingFrame] = useState(true);
-  const [frameFailed, setFrameFailed] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [retryCounter, setRetryCounter] = useState(0);
   const paddleInstanceRef = useRef<Paddle | null>(null);
+
+  const selectedPriceId =
+    plan === 'pro'
+      ? billingConfig?.proPriceId || null
+      : billingConfig?.tokenPackPriceId || null;
+  const isPlanReady = Boolean(
+    billingConfig?.checkoutReady && billingConfig?.clientToken && selectedPriceId
+  );
 
   useEffect(() => {
     let cancelled = false;
-    setInitializingFrame(true);
-    setFrameFailed(false);
+    setLocalError(null);
 
-    const mountInlineCheckout = async () => {
+    if (!billingConfig) {
+      setInitializingFrame(true);
+      return;
+    }
+
+    if (!isPlanReady || !selectedPriceId) {
+      setInitializingFrame(false);
+      return;
+    }
+
+    setInitializingFrame(true);
+
+    const mountLiveInlineCheckout = async () => {
       try {
+        // 1. Create a server-verified LIVE Paddle transaction bound to userId & plan
+        const session = await createCheckoutSession({ plan, provider: 'paddle' });
+        if (cancelled) return;
+
+        // 2. Initialize Paddle.js strictly in production environment
         const instance = await ensurePaddleInstance();
         if (cancelled) return;
         if (!instance) {
-          setFrameFailed(true);
+          setLocalError(
+            'Unable to initialize Paddle Live Checkout SDK. Please refresh and try again.'
+          );
           setInitializingFrame(false);
           return;
         }
@@ -70,37 +96,51 @@ export function CheckoutView({
           container.innerHTML = '';
         }
 
-        instance.Checkout.open({
-          items: [{ priceId, quantity: 1 }],
-          customData: {
-            userId,
-            plan,
-          },
-          settings: {
-            displayMode: 'inline',
-            theme: 'dark',
-            frameTarget: 'paddle-checkout-container',
-            frameInitialHeight: 450,
-            frameStyle:
-              'width: 100%; min-width: 312px; background-color: transparent; border: none;',
-            variant: 'one-page',
-            successUrl: window.location.origin + '/welcome',
-          },
-        });
-      } catch {
+        const checkoutSettings = {
+          displayMode: 'inline' as const,
+          theme: 'light' as const,
+          frameTarget: 'paddle-checkout-container',
+          frameInitialHeight: 460,
+          frameStyle:
+            'width: 100%; min-width: 312px; background-color: transparent; border: none;',
+          variant: 'one-page' as const,
+          successUrl: window.location.origin + '/welcome',
+        };
+
+        if (session.transactionId) {
+          instance.Checkout.open({
+            transactionId: session.transactionId,
+            settings: checkoutSettings,
+          });
+        } else {
+          instance.Checkout.open({
+            items: [{ priceId: selectedPriceId, quantity: 1 }],
+            customData: {
+              userId,
+              plan,
+            },
+            settings: checkoutSettings,
+          });
+        }
+      } catch (err) {
         if (!cancelled) {
-          setFrameFailed(true);
+          setLocalError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to connect to Paddle Live Checkout. Verify your live Paddle account settings.'
+          );
+          setInitializingFrame(false);
         }
       } finally {
         if (!cancelled) {
           window.setTimeout(() => {
             if (!cancelled) setInitializingFrame(false);
-          }, 900);
+          }, 1200);
         }
       }
     };
 
-    void mountInlineCheckout();
+    void mountLiveInlineCheckout();
 
     return () => {
       cancelled = true;
@@ -110,7 +150,7 @@ export function CheckoutView({
         // Ignore close errors during unmount
       }
     };
-  }, [ensurePaddleInstance, plan, priceId, userId]);
+  }, [billingConfig, isPlanReady, selectedPriceId, ensurePaddleInstance, plan, userId, retryCounter]);
 
   useEffect(() => {
     if (checkoutLoaded || checkoutError) {
@@ -128,42 +168,43 @@ export function CheckoutView({
   };
 
   const isProPlan = plan === 'pro';
+  const combinedError = checkoutError || localError;
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto plum-royal-canvas min-h-screen text-[#FBF7FF] p-4 sm:p-6 lg:p-10 flex items-center justify-center docu-fade-in"
+      className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/65 backdrop-blur-md min-h-screen text-slate-900 p-4 sm:p-6 lg:p-10 flex items-center justify-center docu-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="executive-checkout-title"
     >
-      <div className="my-auto w-full max-w-5xl rounded-3xl border border-[#D9B65B]/45 bg-[#200633]/95 shadow-2xl shadow-[#08010D]/80 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-        {/* LEFT COLUMN (5 of 12): IMPERIAL PLUM & GOLD VALUE SIDEBAR */}
-        <aside className="lg:col-span-5 flex flex-col justify-between gap-7 p-7 sm:p-9 bg-gradient-to-b from-[#300C49] via-[#25083A] to-[#1B052B] border-b lg:border-b-0 lg:border-r border-[#4E216B]">
+      <div className="my-auto w-full max-w-5xl rounded-3xl border border-slate-200 bg-white shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+        {/* LEFT COLUMN (5 of 12): EXECUTIVE LIGHT VALUE & TRUST SIDEBAR */}
+        <aside className="lg:col-span-5 flex flex-col justify-between gap-7 p-7 sm:p-9 bg-slate-50 border-b lg:border-b-0 lg:border-r border-slate-200">
           <div className="space-y-6">
-            {/* Header & Brushed Gold Badge */}
+            {/* Header & Live Production Badge */}
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2
                   id="executive-checkout-title"
-                  className="font-serif text-xl sm:text-2xl font-bold tracking-tight text-white"
+                  className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900"
                 >
                   {isProPlan ? 'DocuCleanse Pro' : 'DocuCleanse Token Pack'}
                 </h2>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D9B65B]/60 bg-gradient-to-r from-[#F2DC92] via-[#DBB754] to-[#BD8E2A] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#1A0526] shadow-xs">
-                  <Crown className="h-3 w-3 text-[#1A0526] shrink-0" />
-                  <span>{isSandbox ? 'ACTIVE TEST MODE' : 'PRO LIVE'}</span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-gradient-to-r from-violet-900 to-indigo-950 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-300 shadow-xs">
+                  <Crown className="h-3 w-3 text-amber-300 shrink-0" />
+                  <span>LIVE PRODUCTION</span>
                 </span>
               </div>
 
               {/* Compact Plan Switcher */}
-              <div className="inline-flex items-center gap-1 rounded-full border border-[#562576] bg-[#1A0529] p-1 text-[11px]">
+              <div className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1 text-[11px]">
                 <button
                   type="button"
                   onClick={() => onSwitchPlan('pro')}
                   className={`rounded-full px-3 py-1 font-semibold transition-all cursor-pointer ${
                     isProPlan
-                      ? 'bg-gradient-to-r from-[#F2DC92] via-[#DBB754] to-[#BD8E2A] text-[#1A0526]'
-                      : 'text-[#C8B3D8] hover:text-white'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   Pro · $40/mo
@@ -173,8 +214,8 @@ export function CheckoutView({
                   onClick={() => onSwitchPlan('token_pack')}
                   className={`rounded-full px-3 py-1 font-semibold transition-all cursor-pointer ${
                     !isProPlan
-                      ? 'bg-gradient-to-r from-[#F2DC92] via-[#DBB754] to-[#BD8E2A] text-[#1A0526]'
-                      : 'text-[#C8B3D8] hover:text-white'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   15-Clean Pack · $5
@@ -183,30 +224,30 @@ export function CheckoutView({
             </div>
 
             {/* Price Display */}
-            <div className="rounded-2xl border border-[#D9B65B]/40 bg-[#1A0529]/90 p-5">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
               <div className="flex flex-wrap items-baseline gap-2">
                 {isProPlan && (
-                  <span className="text-base font-medium text-[#9B80B3] line-through tabular-nums">
+                  <span className="text-base font-medium text-slate-400 line-through tabular-nums">
                     $50.00
                   </span>
                 )}
-                <span className="text-3xl sm:text-4xl font-bold tracking-tight gold-shimmer-text tabular-nums">
+                <span className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 tabular-nums">
                   {isProPlan ? '$40.00' : '$5.00'}
                 </span>
-                <span className="text-sm font-medium text-[#C8B3D8]">
+                <span className="text-sm font-medium text-slate-500">
                   {isProPlan ? '/ month' : 'one-time · 15 cleans'}
                 </span>
               </div>
-              <p className="mt-1.5 text-xs text-emerald-300 font-semibold">
-                All taxes included (inc. VAT)
+              <p className="mt-1.5 text-xs text-emerald-700 font-semibold">
+                All taxes calculated &amp; remitted by Paddle (Merchant of Record)
               </p>
             </div>
 
             {/* Bold Emerald Feature Checklist */}
-            <ul className="space-y-3 text-sm text-[#EFE5F8]">
+            <ul className="space-y-3 text-sm text-slate-700">
               {CHECKOUT_FEATURES.map((item) => (
                 <li key={item} className="flex items-start gap-3">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
                     <Check className="h-3.5 w-3.5" strokeWidth={2.75} />
                   </span>
                   <span className="leading-snug font-medium">{item}</span>
@@ -215,7 +256,7 @@ export function CheckoutView({
             </ul>
 
             {/* Trust & Guarantee Box */}
-            <div className="rounded-2xl border border-[#4E216B] bg-[#1A0529]/80 p-4 space-y-2.5 text-xs text-[#E4D5F2]">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5 text-xs text-slate-700">
               <div className="flex items-center gap-2.5 font-medium">
                 <span aria-hidden="true">🛡️</span>
                 <span>14-Day Money-Back Guarantee</span>
@@ -232,105 +273,167 @@ export function CheckoutView({
           </div>
 
           {/* Branded Sign-off */}
-          <div className="border-t border-[#461B63] pt-4 flex items-center justify-between gap-2 text-[11px] font-semibold text-[#C8B3D8]">
+          <div className="border-t border-slate-200 pt-4 flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-500">
             <span>Rafi Digital Studio • Institutional Assurance</span>
-            <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
+            <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
           </div>
         </aside>
 
-        {/* RIGHT COLUMN (7 of 12): DARK VELVET PLUM PAYMENT CONTAINER */}
-        <section className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between bg-[#1B052B] min-h-[580px]">
-          {/* Top Bar: Back to Workspace & Paddle Security Indicator */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#461B63] pb-4">
+        {/* RIGHT COLUMN (7 of 12): LIVE PADDLE PRODUCTION PAYMENT CONTAINER */}
+        <section className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between bg-white min-h-[580px]">
+          {/* Top Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
             <button
               type="button"
               onClick={handleReturnToWorkspace}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#5A297A] bg-[#290B3D] px-3.5 py-1.5 text-xs font-semibold text-[#F5ECFF] hover:bg-[#381252] hover:border-[#D9B65B]/55 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors cursor-pointer"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Back to Workspace</span>
             </button>
 
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/12 px-3 py-1 text-[11px] font-semibold text-emerald-300">
-              <Lock className="h-3 w-3 text-emerald-400 shrink-0" />
-              <span>Paddle 256-Bit SSL Checkout</span>
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700">
+              <Lock className="h-3 w-3 text-emerald-600 shrink-0" />
+              <span>Paddle Live 256-Bit SSL Checkout</span>
             </div>
           </div>
 
-          {/* Dedicated Inline Paddle Checkout Frame */}
+          {/* Dedicated Live Inline Paddle Checkout Frame */}
           <div className="relative flex-1 py-4 flex flex-col justify-center">
-            {initializingFrame && !checkoutLoaded && !frameFailed && (
-              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#1B052B]/95 rounded-2xl">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#D9B65B]/45 bg-[#2E0C45]">
-                  <Loader2 className="h-5 w-5 animate-spin text-[#F2DC92]" />
+            {verifyingPayment && (
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-white/95 rounded-2xl">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50">
+                  <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
                 </div>
-                <span className="text-xs font-semibold text-[#E8DAF5]">
-                  Connecting to Paddle PCI-DSS Level 1 Checkout...
+                <span className="text-sm font-semibold text-slate-900">
+                  Verifying Live Payment with Paddle...
                 </span>
-                <div className="w-full max-w-xs space-y-2 pt-1">
-                  <div className="h-2.5 w-3/4 mx-auto rounded bg-[#34114C] animate-pulse" />
-                  <div className="h-2.5 w-1/2 mx-auto rounded bg-[#34114C] animate-pulse" />
-                </div>
+                <span className="text-xs text-slate-600">
+                  Confirming transaction settlement before unlocking Pro access.
+                </span>
               </div>
             )}
 
-            <div
-              id="paddle-checkout-container"
-              className="paddle-checkout-container w-full min-h-[450px]"
-            />
+            {billingConfig && !isPlanReady ? (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-6 space-y-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-amber-100 text-amber-700">
+                    <AlertTriangle className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Connect Your Live Paddle Account to Collect Real Payments
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                      DocuCleanse is locked in <strong className="text-emerald-700">Live Production Mode</strong> (sandbox bypasses are disabled). Add these secrets from your{' '}
+                      <span className="font-mono font-semibold text-blue-700">vendors.paddle.com</span> Live dashboard in{' '}
+                      <strong className="text-slate-900">AI Studio Settings → Secrets</strong>:
+                    </p>
+                  </div>
+                </div>
 
-            {(frameFailed || checkoutError) && (
-              <div className="mt-3 rounded-xl border border-[#D9B65B]/45 bg-[#2F0D46] px-4 py-3 text-xs text-[#F4DA8C] space-y-2">
-                <p className="font-semibold">
-                  {checkoutError || 'Inline checkout frame could not connect in this preview iframe.'}
+                <ul className="space-y-2 text-xs">
+                  {[
+                    {
+                      label: 'PADDLE_API_KEY',
+                      hint: 'Live API key starting with pdl_live_',
+                      ok: billingConfig.checks.apiKey.configured,
+                    },
+                    {
+                      label: 'PADDLE_WEBHOOK_SECRET_KEY',
+                      hint: 'Live webhook secret starting with pdl_ntfset_',
+                      ok: billingConfig.checks.webhookSecret.configured,
+                    },
+                    {
+                      label: 'VITE_PADDLE_CLIENT_TOKEN',
+                      hint: 'Live client-side token starting with live_',
+                      ok: billingConfig.checks.clientToken.configured,
+                    },
+                    {
+                      label: 'VITE_PADDLE_PRO_PRICE_ID',
+                      hint: 'Live $40/mo Pro Price ID (pri_...)',
+                      ok: billingConfig.checks.proPriceId.configured,
+                    },
+                    {
+                      label: 'VITE_PADDLE_TOKEN_PACK_PRICE_ID',
+                      hint: 'Live $5 Token Pack Price ID (pri_...)',
+                      ok: billingConfig.checks.tokenPackPriceId.configured,
+                    },
+                  ].map((item) => (
+                    <li
+                      key={item.label}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-mono font-semibold text-slate-900">{item.label}</div>
+                        <div className="text-[11px] text-slate-500">{item.hint}</div>
+                      </div>
+                      {item.ok ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 shrink-0">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Ready
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 shrink-0">
+                          Required
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+
+                <p className="text-[11px] leading-relaxed text-slate-600">
+                  Also approve your live domain in Paddle Live → Checkout → Website Approval and point your Live Webhook to{' '}
+                  <span className="font-mono font-semibold text-blue-700">
+                    {window.location.origin}/api/billing/webhook/paddle
+                  </span>
+                  .
                 </p>
-                {isSandbox && (
-                  <button
-                    type="button"
-                    disabled={bypassSubmitting}
-                    onClick={() => void onSandboxMockUpgrade(plan)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#F2DC92] via-[#DBB754] to-[#BD8E2A] hover:from-[#F8E6A6] hover:via-[#E5C261] hover:to-[#CA9A34] px-4 py-2 text-xs font-bold text-[#1A0526] transition-colors disabled:opacity-60 cursor-pointer"
-                  >
-                    {bypassSubmitting ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Zap className="h-3.5 w-3.5" />
-                    )}
-                    <span>
-                      {bypassSubmitting
-                        ? 'Activating Sandbox Plan...'
-                        : `Complete Instant Sandbox Activation (${isProPlan ? '$40/mo Pro' : '$5 Pack'})`}
-                    </span>
-                  </button>
-                )}
               </div>
+            ) : (
+              <>
+                {initializingFrame && !checkoutLoaded && !combinedError && (
+                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-white/95 rounded-2xl">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-blue-200 bg-blue-50">
+                      <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+                    </div>
+                    <span className="text-xs font-semibold text-slate-700">
+                      Connecting to Paddle Live PCI-DSS Level 1 Checkout...
+                    </span>
+                    <div className="w-full max-w-xs space-y-2 pt-1">
+                      <div className="h-2.5 w-3/4 mx-auto rounded bg-slate-200 animate-pulse" />
+                      <div className="h-2.5 w-1/2 mx-auto rounded bg-slate-200 animate-pulse" />
+                    </div>
+                  </div>
+                )}
+
+                <div
+                  id="paddle-checkout-container"
+                  className="paddle-checkout-container w-full min-h-[460px]"
+                />
+
+                {combinedError && (
+                  <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-xs text-rose-700 space-y-3">
+                    <p className="font-semibold leading-relaxed">{combinedError}</p>
+                    <button
+                      type="button"
+                      onClick={() => setRetryCounter((n) => n + 1)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-rose-300 bg-white hover:bg-rose-100 px-3.5 py-1.5 text-xs font-semibold text-rose-700 transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>Retry Live Checkout</span>
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
 
-          {/* Bottom Assurance & Discreet Sandbox Test Helper */}
-          <div className="border-t border-[#461B63] pt-4 space-y-2.5">
-            <p className="text-[11px] leading-relaxed text-[#A589BE] text-center">
-              Payments secured and processed by Paddle (Merchant of Record). Your full card details never touch our application.
+          {/* Bottom Live Payment Assurance Footer */}
+          <div className="border-t border-slate-200 pt-4">
+            <p className="text-[11px] leading-relaxed text-slate-500 text-center">
+              Live payments are securely processed by Paddle (Merchant of Record) with 3D Secure verification. Your full card details never touch our servers.
             </p>
-
-            {isSandbox && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#25093A] border border-[#4E216B] px-3.5 py-2 text-[11px] text-[#C8B3D8]">
-                <span>
-                  Test card:{' '}
-                  <span className="font-mono font-semibold text-[#F4DA8C]">
-                    4242 4242 4242 4242
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  disabled={bypassSubmitting}
-                  onClick={() => void onSandboxMockUpgrade(plan)}
-                  className="font-semibold text-[#F4DA8C] hover:text-white underline underline-offset-4 transition-colors disabled:opacity-60 cursor-pointer"
-                >
-                  {bypassSubmitting ? 'Activating...' : 'Test / Bypass Upgrade (Sandbox Mock)'}
-                </button>
-              </div>
-            )}
           </div>
         </section>
       </div>

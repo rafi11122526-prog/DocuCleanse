@@ -9,37 +9,22 @@
 
 @layer base {
   html {
-    color-scheme: dark;
-    background-color: #160422;
-    color: #FBF7FF;
+    color-scheme: light;
+    background-color: #F8FAFC;
+    color: #0F172A;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   body {
-    background-color: #160422;
-    color: #FBF7FF;
+    background-color: #F8FAFC;
+    color: #0F172A;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
   }
-}
-
-.plum-royal-canvas {
-  background-color: #160422;
-  background-image:
-    radial-gradient(ellipse 72% 48% at 78% -4%, rgba(186, 56, 214, 0.24), transparent 64%),
-    radial-gradient(ellipse 52% 42% at 12% 96%, rgba(124, 24, 158, 0.22), transparent 68%),
-    linear-gradient(160deg, #1A0529 0%, #14031F 55%, #1D062C 100%);
-}
-
-.gold-shimmer-text {
-  background: linear-gradient(135deg, #F8E8AE 0%, #E2BF60 48%, #C4932E 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
 .tabular-nums {
@@ -58,5 +43,5 @@
 }
 
 .docu-fade-in {
-  animation: docuFadeIn 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: docuFadeIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }

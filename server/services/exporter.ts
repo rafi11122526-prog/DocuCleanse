@@ -523,6 +523,31 @@ function computeSynchronizedMetrics(job: CleanJobRecord): SynchronizedExportMetr
 }
 
 /**
+ * Neutralizes spreadsheet formula injection in exported CSV text cells while preserving
+ * legitimate negative/positive monetary values (e.g. "-$34.60", "-120.50") and formatted phone numbers.
+ */
+function neutralizeCsvFormulaCell(val: string, isPhoneColumn: boolean): string {
+  if (!val) return val;
+  const first = val[0];
+  if (first === '=' || first === '@' || first === '\t' || first === '\r') {
+    return `'${val}`;
+  }
+  if (first === '+' || first === '-') {
+    if (isPhoneColumn && /^\+\d[\d\s()-]{6,}$/.test(val)) {
+      return val;
+    }
+    const isSafeSignedNumber =
+      /^[+-](?:(?:CA|AU|US|NZ|HK|SG|C|A|S)?\$|€|£|¥|₹|CHF\s|INR\s|CAD\s|AUD\s|USD\s|EUR\s|GBP\s)?\d[\d.,]*$/.test(
+        val
+      );
+    if (!isSafeSignedNumber) {
+      return `'${val}`;
+    }
+  }
+  return val;
+}
+
+/**
  * Generates clean UTF-8 CSV with BOM (\uFEFF) so Excel decodes €, £, ¥ cleanly without mojibake,
  * starting directly on Row 1 with column headers (no `# ...` comment lines corrupting columns).
  */
@@ -555,7 +580,9 @@ export function generateCsvBuffer(job: CleanJobRecord): Buffer {
         if (h !== 'raw_amount' && FORMULA_ERR_TOKEN_REGEX.test(val)) {
           val = currencyHeaders.has(h) ? formatCleanZeroForCurrency(rowCur) : '0.00';
         }
-        return phoneHeaders.has(h) ? formatPhoneForSpreadsheetText(val) : val;
+        const isPhone = phoneHeaders.has(h);
+        const formatted = isPhone ? formatPhoneForSpreadsheetText(val) : val;
+        return neutralizeCsvFormulaCell(formatted, isPhone);
       })
     );
   }
@@ -661,26 +688,26 @@ export async function generateXlsxBuffer(job: CleanJobRecord): Promise<Buffer> {
       ? '"$"#,##0.00;-"$"#,##0.00;"$"0.00'
       : '#,##0.00';
 
-  // Shared Corporate Theme Tokens (#1E293B Deep Navy, #F8FAFC Card Gray, Segoe UI)
+  // Shared Imperial Plum & Brushed Champagne Gold Theme Tokens (Segoe UI, crisp printable data rows)
   const navyHeaderFill: ExcelJS.Fill = {
     type: 'pattern',
     pattern: 'solid',
-    fgColor: { argb: 'FF1E293B' },
+    fgColor: { argb: 'FF2A0840' },
   };
   const slateSubHeaderFill: ExcelJS.Fill = {
     type: 'pattern',
     pattern: 'solid',
-    fgColor: { argb: 'FF334155' },
+    fgColor: { argb: 'FF431263' },
   };
   const softBannerFill: ExcelJS.Fill = {
     type: 'pattern',
     pattern: 'solid',
-    fgColor: { argb: 'FFF1F5F9' },
+    fgColor: { argb: 'FFF5EEFA' },
   };
   const kpiCardFill: ExcelJS.Fill = {
     type: 'pattern',
     pattern: 'solid',
-    fgColor: { argb: 'FFF8FAFC' },
+    fgColor: { argb: 'FFFAF7FC' },
   };
   const headerFont: Partial<ExcelJS.Font> = {
     name: 'Segoe UI',
@@ -691,19 +718,19 @@ export async function generateXlsxBuffer(job: CleanJobRecord): Promise<Buffer> {
   const bodyFont: Partial<ExcelJS.Font> = {
     name: 'Segoe UI',
     size: 10,
-    color: { argb: 'FF0F172A' },
+    color: { argb: 'FF1E102B' },
   };
   const headerBorder: Partial<ExcelJS.Borders> = {
-    bottom: { style: 'medium', color: { argb: 'FF0F172A' } },
+    bottom: { style: 'medium', color: { argb: 'FFD9B65B' } },
   };
   const dataRowBorder: Partial<ExcelJS.Borders> = {
-    bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+    bottom: { style: 'thin', color: { argb: 'FFE9E1F0' } },
   };
   const thinBorder: Partial<ExcelJS.Borders> = {
-    top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-    bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-    left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-    right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+    top: { style: 'thin', color: { argb: 'FFE9E1F0' } },
+    bottom: { style: 'thin', color: { argb: 'FFE9E1F0' } },
+    left: { style: 'thin', color: { argb: 'FFE9E1F0' } },
+    right: { style: 'thin', color: { argb: 'FFE9E1F0' } },
   };
   const whiteFill: ExcelJS.Fill = {
     type: 'pattern',
@@ -713,7 +740,7 @@ export async function generateXlsxBuffer(job: CleanJobRecord): Promise<Buffer> {
   const zebraFill: ExcelJS.Fill = {
     type: 'pattern',
     pattern: 'solid',
-    fgColor: { argb: 'FFF8FAFC' },
+    fgColor: { argb: 'FFFAF7FC' },
   };
 
   // ============================================================================
@@ -945,7 +972,7 @@ export async function generateXlsxBuffer(job: CleanJobRecord): Promise<Buffer> {
     {
       startCol: 'B',
       endCol: 'C',
-      accentArgb: 'FF1E293B',
+      accentArgb: 'FFC59B27',
       label: isMultiCurrency
         ? 'GROSS INFLOW / TOTAL REVENUE (UNCONVERTED)'
         : 'GROSS INFLOW / TOTAL REVENUE',
@@ -953,7 +980,7 @@ export async function generateXlsxBuffer(job: CleanJobRecord): Promise<Buffer> {
         ? { formula: `SUMIF(${dataAmtRange},">0")`, result: grossInflow }
         : grossInflow,
       numFmt: singleCurFmt,
-      valueColorArgb: 'FF0F172A',
+      valueColorArgb: 'FF2A0840',
       subtitle: isMultiCurrency
         ? `Multi-Currency Face Value (${meta.detectedCurrencies.join(' · ')})`
         : 'Verified positive ledger inflow',
@@ -961,23 +988,23 @@ export async function generateXlsxBuffer(job: CleanJobRecord): Promise<Buffer> {
     {
       startCol: 'D',
       endCol: 'E',
-      accentArgb: negativeExposure > 0 ? 'FFDC2626' : 'FF64748B',
+      accentArgb: negativeExposure > 0 ? 'FFDC2626' : 'FF6B21A8',
       label: 'IDENTIFIED LEAKAGE / EXPOSURE',
       value: dataAmtRange
         ? { formula: `ABS(SUMIF(${dataAmtRange},"<0"))`, result: negativeExposure }
         : negativeExposure,
       numFmt: singleCurFmt,
-      valueColorArgb: negativeExposure > 0 ? 'FFB91C1C' : 'FF334155',
+      valueColorArgb: negativeExposure > 0 ? 'FFB91C1C' : 'FF3B0D58',
       subtitle: `${job.anomalies.length} audit findings · ${job.cellDiffs.length} cells repaired`,
     },
     {
       startCol: 'F',
       endCol: 'G',
-      accentArgb: 'FF0284C7',
+      accentArgb: 'FF7E22CE',
       label: 'NET RECONCILED BALANCE',
       value: { formula: 'B6-D6', result: netInflow },
       numFmt: singleCurFmt,
-      valueColorArgb: 'FF0F172A',
+      valueColorArgb: 'FF2A0840',
       subtitle: 'Gross Inflow minus Leakage',
     },
     {
@@ -1862,12 +1889,13 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    // Pre-Audit Processing Report Banner Header
+    // Pre-Audit Processing Report Banner Header (Imperial Plum & Brushed Champagne Gold)
     const bannerTop = 36;
-    doc.rect(44, bannerTop, 524, 66).fill('#0F172A');
+    doc.rect(44, bannerTop, 524, 66).fill('#2A0840');
+    doc.rect(44, bannerTop + 63, 524, 3).fill('#D9B65B');
 
     doc
-      .fillColor('#93C5FD')
+      .fillColor('#F2DC92')
       .font('Helvetica-Bold')
       .fontSize(8)
       .text('RAFI DIGITAL STUDIO  |  DOCUCLEANSE INSTITUTIONAL ASSURANCE', 58, bannerTop + 12, {
@@ -1881,7 +1909,7 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
       .text('Pre-Audit Processing Report', 58, bannerTop + 26);
 
     doc
-      .fillColor('#CBD5E1')
+      .fillColor('#E9D5FF')
       .font('Helvetica')
       .fontSize(7.5)
       .text(
@@ -1891,13 +1919,13 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
       );
 
     doc
-      .fillColor('#E2E8F0')
+      .fillColor('#F3E8FF')
       .font('Courier-Bold')
       .fontSize(8.5)
       .text(`REPORT ID: ${job.id.toUpperCase()}`, 380, bannerTop + 13, { width: 174, align: 'right' });
 
     doc
-      .fillColor('#93C5FD')
+      .fillColor('#F2DC92')
       .font('Courier')
       .fontSize(8.5)
       .text(formatUtcTimestamp(meta.timestampUtc), 380, bannerTop + 27, {
@@ -1913,27 +1941,27 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
     const boxHeight = hasMultiCurLine ? 186 : 154;
     doc
       .roundedRect(44, boxTop, 524, boxHeight, 4)
-      .fillAndStroke('#F8FAFC', '#CBD5E1');
+      .fillAndStroke('#FAF7FC', '#D8B4FE');
 
     // Row 1: Source File & Category
     doc
-      .fillColor('#64748B')
+      .fillColor('#6B21A8')
       .font('Helvetica-Bold')
       .fontSize(7.5)
       .text('SOURCE DOCUMENT', 56, boxTop + 10);
     doc
-      .fillColor('#0F172A')
+      .fillColor('#1E102B')
       .font('Helvetica-Bold')
       .fontSize(9.5)
       .text(job.fileName, 56, boxTop + 21, { width: 250 });
 
     doc
-      .fillColor('#64748B')
+      .fillColor('#6B21A8')
       .font('Helvetica-Bold')
       .fontSize(7.5)
       .text('CLASSIFICATION & DETECTED CURRENCIES', 320, boxTop + 10);
     doc
-      .fillColor('#0F172A')
+      .fillColor('#1E102B')
       .font('Helvetica-Bold')
       .fontSize(9.5)
       .text(
@@ -1947,19 +1975,19 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
 
     // Row 2: SHA-256 Integrity Signature (full 64-char cryptographic digest matching UI)
     doc
-      .fillColor('#64748B')
+      .fillColor('#6B21A8')
       .font('Helvetica-Bold')
       .fontSize(7.5)
       .text('FILE INTEGRITY HASH (SHA-256 SIGNATURE)', 56, boxTop + 42);
     doc
-      .fillColor('#1E293B')
+      .fillColor('#2A0840')
       .font('Courier')
       .fontSize(8)
       .text(meta.fileHashSha256, 56, boxTop + 53, { width: 500 });
 
     // Divider inside box
     doc
-      .strokeColor('#E2E8F0')
+      .strokeColor('#E9D5FF')
       .lineWidth(0.75)
       .moveTo(56, boxTop + 70)
       .lineTo(556, boxTop + 70)
@@ -1967,7 +1995,7 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
 
     // Row 3: Row Checksum & Reconciliation Confidence Score
     doc
-      .fillColor('#64748B')
+      .fillColor('#6B21A8')
       .font('Helvetica-Bold')
       .fontSize(7.5)
       .text('ROW VERIFICATION CHECKSUM', 56, boxTop + 78);
@@ -1982,19 +2010,19 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
       );
 
     doc
-      .fillColor('#64748B')
+      .fillColor('#6B21A8')
       .font('Helvetica-Bold')
       .fontSize(7.5)
       .text('RECONCILIATION CONFIDENCE SCORE', 320, boxTop + 78);
     doc
-      .fillColor('#1D4ED8')
+      .fillColor('#7E22CE')
       .font('Courier-Bold')
       .fontSize(9.5)
       .text(`${confidenceScore.toFixed(1)}% Cleaned`, 320, boxTop + 89);
 
     // Row 4: Reconciled Gross & Net Totals (Synchronized with Dashboard)
     doc
-      .fillColor('#64748B')
+      .fillColor('#6B21A8')
       .font('Helvetica-Bold')
       .fontSize(7.5)
       .text(
@@ -2011,7 +2039,7 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
       ? `Gross Inflow: ${formatMoney(grossInflow, meta.detectedCurrencies)}   |   Net Inflow: ${formatMoney(netInflow, meta.detectedCurrencies)}   |   Delta: ${deltaSign}${formatMoney(meta.reconciledVariance, meta.detectedCurrencies)}`
       : `Non-Financial Dataset (${job.cleanedHeaders.length} columns · No monetary amount columns detected)`;
     doc
-      .fillColor('#0F172A')
+      .fillColor('#1E102B')
       .font('Courier-Bold')
       .fontSize(9)
       .text(varianceLine, 56, boxTop + 124, { width: 500 });
@@ -2022,12 +2050,12 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
         .join('  ·  ');
 
       doc
-        .fillColor('#64748B')
+        .fillColor('#6B21A8')
         .font('Helvetica-Bold')
         .fontSize(7)
         .text('ISOLATED MULTI-CURRENCY GROSS INFLOW SUBTOTALS (NO CROSS-FX MIXING)', 56, boxTop + 148);
       doc
-        .fillColor('#1E3A8A')
+        .fillColor('#7E22CE')
         .font('Courier-Bold')
         .fontSize(8.5)
         .text(multiLine, 56, boxTop + 160, { width: 500 });
@@ -2205,10 +2233,10 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
     const sigTop = doc.y;
     doc
       .roundedRect(44, sigTop, 524, 114, 4)
-      .fillAndStroke('#F8FAFC', '#94A3B8');
+      .fillAndStroke('#FAF7FC', '#C084FC');
 
     doc
-      .fillColor('#0F172A')
+      .fillColor('#2A0840')
       .font('Helvetica-Bold')
       .fontSize(8.5)
       .text('PRE-AUDIT PROCESSING SUMMARY & EXECUTIVE SIGN-OFF', 58, sigTop + 11);
@@ -2226,26 +2254,26 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
 
     // Left Signature Line: Rafi Digital Studio
     doc
-      .fillColor('#0F172A')
+      .fillColor('#2A0840')
       .font('Helvetica-Oblique')
       .fontSize(12)
       .text('Rafi Digital Studio', 58, sigTop + 59);
 
     doc
-      .strokeColor('#334155')
-      .lineWidth(0.9)
+      .strokeColor('#D9B65B')
+      .lineWidth(1.1)
       .moveTo(58, sigTop + 76)
       .lineTo(276, sigTop + 76)
       .stroke();
 
     doc
-      .fillColor('#0F172A')
+      .fillColor('#2A0840')
       .font('Helvetica-Bold')
       .fontSize(8)
       .text('Authorized Signatory — Rafi Digital Studio', 58, sigTop + 81);
 
     doc
-      .fillColor('#64748B')
+      .fillColor('#6B21A8')
       .font('Helvetica')
       .fontSize(7.5)
       .text('Institutional Data Assurance & Pre-Audit Compliance', 58, sigTop + 93);
@@ -2253,7 +2281,7 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
     // Right Cryptographic Seal Box
     doc
       .roundedRect(334, sigTop + 56, 220, 48, 3)
-      .fillAndStroke('#FFFFFF', '#CBD5E1');
+      .fillAndStroke('#FFFFFF', '#D9B65B');
 
     doc
       .fillColor('#15803D')

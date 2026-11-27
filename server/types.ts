@@ -15,7 +15,7 @@ export interface CellDiff {
   rawHeader: string;
   rawValue: string;
   cleanedValue: string;
-  changeType: 'currency' | 'date' | 'phone' | 'formula_error' | 'whitespace' | 'schema' | 'duplicate' | 'missing';
+  changeType: 'currency' | 'date' | 'phone' | 'formula_error' | 'whitespace' | 'schema' | 'duplicate' | 'missing' | 'manual_override';
 }
 
 export interface AnomalyItem {

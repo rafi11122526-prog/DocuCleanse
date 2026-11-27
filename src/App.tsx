@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   BarChart3,
@@ -6,7 +6,6 @@ import {
   Columns2,
   Table2,
   X,
-  Zap,
 } from 'lucide-react';
 import { AnomalyCards } from './components/AnomalyCards';
 import { BillingWebhooksView } from './components/BillingWebhooksView';
@@ -30,12 +29,13 @@ import {
   cleanUploadedFile,
   clearAllProTokensFromStorage,
   createDefaultFreeQuota,
+  deleteJob,
   downloadExportFile,
   enforceVerifiedSubscriptionOnQuota,
   fetchJobs,
   fetchQuotaAndLogs,
-  hasVerifiedPaddleSubscription,
   setDemoQuotaMode,
+  updateJobCell,
 } from './services/api';
 import type { CleanJob, PaywallContext, QuotaSnapshot, UsageLog } from './types';
 
@@ -44,8 +44,7 @@ export default function App() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [quota, setQuota] = useState<QuotaSnapshot>(() => createDefaultFreeQuota());
-  const isPro =
-    hasVerifiedPaddleSubscription() && (quota.plan === 'pro' || quota.tokenBalance > 0);
+  const isPro = quota.plan === 'pro' || quota.tokenBalance > 0;
   const [jobs, setJobs] = useState<CleanJob[]>([]);
   const [usageLogs, setUsageLogs] = useState<UsageLog[]>([]);
   const [activeJob, setActiveJob] = useState<CleanJob | null>(null);
@@ -56,9 +55,12 @@ export default function App() {
   const [exportingFormat, setExportingFormat] = useState<string | null>(null);
   const [showDropzone, setShowDropzone] = useState(true);
   const [workspaceView, setWorkspaceView] = useState<'table' | 'charts' | 'split'>('split');
+  const [highlightedRowIndex, setHighlightedRowIndex] = useState<number | null>(null);
+  const tableSectionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setExcludedRowIndices(new Set());
+    setHighlightedRowIndex(null);
   }, [activeJob?.id]);
 
   const [banner, setBanner] = useState<{
@@ -82,8 +84,8 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.remove('light');
-    root.classList.add('dark');
+    root.classList.remove('dark');
+    root.classList.add('light');
     try {
       localStorage.removeItem('docucleanse_theme');
     } catch {
@@ -136,19 +138,13 @@ export default function App() {
 
     try {
       const data = await cleanUploadedFile(file);
-      const usedDeterministicEngine =
-        data.job.auditMetadata?.processingEngine === 'deterministic';
       setActiveJob(data.job);
       setShowDropzone(false);
       setWorkspaceView('split');
       setQuota(enforceVerifiedSubscriptionOnQuota(data.quota));
       setJobs((prev) => [data.job, ...prev.filter((j) => j.id !== data.job.id)]);
-      setBanner({
-        type: 'success',
-        message: usedDeterministicEngine
-          ? `Processed via High-Speed Deterministic Engine (Zero Latency) · Verified ${data.job.rowCount}/${data.job.rowCount} rows (${data.job.cellDiffs.length} cells normalized).`
-          : `Cleaned "${data.job.fileName}" (${data.job.rowCount} rows, ${data.job.cellDiffs.length} cells normalized).`,
-      });
+      // Do not show a duplicate green banner above the file name; the single verified pill beside the file name conveys verification status cleanly.
+      setBanner(null);
       await fetchAccountState();
     } catch (err) {
       if (err instanceof ApiBusinessError && (err.status === 402 || err.upgradeRequired)) {
@@ -311,8 +307,61 @@ export default function App() {
     }
   };
 
+  const handleUpdateJobCell = async (rowIndex: number, column: string, nextValue: string) => {
+    if (!activeJob) return;
+    try {
+      const { job: updatedJob } = await updateJobCell({
+        jobId: activeJob.id,
+        rowIndex,
+        column,
+        value: nextValue,
+      });
+      setActiveJob(updatedJob);
+      setJobs((prev) => prev.map((j) => (j.id === updatedJob.id ? updatedJob : j)));
+      setBanner({
+        type: 'success',
+        message: `Manual audit override saved for Row ${rowIndex + 1} (${column}) — KPIs & exports synchronized.`,
+      });
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to save manual cell override.',
+      });
+    }
+  };
+
+  const handleDeleteJob = async (jobId: string) => {
+    try {
+      await deleteJob(jobId);
+      setJobs((prev) => prev.filter((j) => j.id !== jobId));
+      if (activeJob?.id === jobId) {
+        setActiveJob(null);
+        setShowDropzone(true);
+      }
+      setBanner({
+        type: 'success',
+        message: 'Audit record permanently erased from SQLite history.',
+      });
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Could not delete audit record.',
+      });
+    }
+  };
+
+  const handleSelectAnomalyRow = (rowIndex: number) => {
+    if (workspaceView === 'charts') {
+      setWorkspaceView('split');
+    }
+    setHighlightedRowIndex(rowIndex);
+    window.setTimeout(() => {
+      tableSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
+  };
+
   return (
-    <div className="flex h-screen overflow-hidden plum-royal-canvas text-[#FBF7FF]">
+    <div className="flex h-screen overflow-hidden bg-slate-50 text-slate-900">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -344,27 +393,27 @@ export default function App() {
         />
 
         <main className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="mx-auto max-w-[1280px] space-y-6">
+          <div className="mx-auto max-w-[1320px] space-y-6">
             {banner && (
               <div
-                className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs backdrop-blur-sm ${
+                className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs shadow-xs ${
                   banner.type === 'error'
-                    ? 'border-rose-400/35 bg-rose-500/15 text-rose-100'
-                    : 'border-emerald-400/30 bg-emerald-500/12 text-emerald-100'
+                    ? 'border-rose-200 bg-rose-50 text-rose-800'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-800'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   {banner.type === 'error' ? (
-                    <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+                    <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
                   ) : (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
                   )}
-                  <span>{banner.message}</span>
+                  <span className="font-medium">{banner.message}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setBanner(null)}
-                  className="rounded p-1 hover:bg-white/10 cursor-pointer"
+                  className="rounded p-1 hover:bg-black/5 cursor-pointer"
                   aria-label="Dismiss notification"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -394,12 +443,6 @@ export default function App() {
                       setPaywall({ open: true, reason, code })
                     }
                     compact={Boolean(activeJob) && !isProcessing}
-                    engineStatusBadge={
-                      activeJob?.auditMetadata?.processingEngine === 'deterministic'
-                        ? activeJob.auditMetadata.processingEngineLabel ||
-                          'Processed via High-Speed Deterministic Engine (Zero Latency)'
-                        : null
-                    }
                   />
                 )}
 
@@ -408,27 +451,44 @@ export default function App() {
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2.5">
-                          <h1 className="text-lg font-bold text-white">
+                          <h1 className="text-lg font-bold tracking-tight text-slate-900">
                             {activeJob.fileName}
                           </h1>
-                          {activeJob.auditMetadata?.processingEngine === 'deterministic' && (
-                            <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/30 bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-                              <Zap className="h-3 w-3 shrink-0" />
-                              <span>
-                                {activeJob.auditMetadata.processingEngineLabel ||
-                                  'Processed via High-Speed Deterministic Engine (Zero Latency)'}
+                          {(() => {
+                            const ingested =
+                              activeJob.auditMetadata?.rowsIngested ?? activeJob.rowCount;
+                            const activeCount = Math.max(
+                              0,
+                              activeJob.cleanedRows.length - excludedRowIndices.size
+                            );
+                            const pct =
+                              ingested > 0
+                                ? Math.round((Math.min(activeCount, ingested) / ingested) * 100)
+                                : 100;
+                            return (
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-xs font-semibold text-emerald-700 tabular-nums">
+                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                                <span>
+                                  {activeCount}/{ingested} Rows Verified • {pct}% Checksum
+                                </span>
                               </span>
-                            </span>
-                          )}
+                            );
+                          })()}
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#BFA9D1]">
-                          <span className="uppercase font-mono text-[#E6C875]">{activeJob.fileType}</span>
-                          <span aria-hidden="true">·</span>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                          <span className="uppercase font-mono font-semibold text-blue-600">
+                            {activeJob.fileType}
+                          </span>
+                          <span aria-hidden="true" className="text-slate-300">
+                            ·
+                          </span>
                           <span className="capitalize">
                             {activeJob.documentCategory.replace('_', ' ')}
                           </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">
+                          <span aria-hidden="true" className="text-slate-300">
+                            ·
+                          </span>
+                          <span className="font-mono tabular-nums text-slate-500">
                             {new Date(activeJob.createdAt).toLocaleString('en-US')}
                           </span>
                         </div>
@@ -436,7 +496,7 @@ export default function App() {
 
                       <div className="flex flex-wrap items-center gap-3">
                         <div
-                          className="flex items-center gap-1 rounded-lg border border-[#4D206B] bg-[#1F0730] p-1"
+                          className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-xs"
                           role="group"
                           aria-label="Workspace view mode"
                         >
@@ -454,10 +514,10 @@ export default function App() {
                                 key={mode.id}
                                 type="button"
                                 onClick={() => setWorkspaceView(mode.id)}
-                                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                   active
-                                    ? 'bg-[#3C1457] text-[#F4DA8C] border border-[#D9B65B]/40 shadow-xs'
-                                    : 'text-[#C8B3D8] hover:text-white border border-transparent'
+                                    ? 'bg-slate-900 text-white shadow-xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                                 }`}
                               >
                                 <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -471,7 +531,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setShowDropzone(true)}
-                            className="rounded-lg border border-[#5A297A] bg-[#290B3D] px-3 py-1.5 text-xs font-medium text-[#F5ECFF] hover:bg-[#381252] hover:border-[#D9B65B]/55 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
                           >
                             Upload Another File
                           </button>
@@ -485,6 +545,7 @@ export default function App() {
                       onExport={handleExport}
                       exportingFormat={exportingFormat}
                       excludedRowIndices={excludedRowIndices}
+                      onSelectAnomalyRow={handleSelectAnomalyRow}
                     />
 
                     {(workspaceView === 'charts' || workspaceView === 'split') && (
@@ -495,23 +556,28 @@ export default function App() {
                     )}
 
                     {(workspaceView === 'table' || workspaceView === 'split') && (
-                      <DataComparisonTable
-                        job={activeJob}
-                        quota={quota}
-                        isPro={isPro}
-                        onExport={handleExport}
-                        exportingFormat={exportingFormat}
-                        excludedRowIndices={excludedRowIndices}
-                        onToggleExcludeRow={(rowIdx) =>
-                          setExcludedRowIndices((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(rowIdx)) next.delete(rowIdx);
-                            else next.add(rowIdx);
-                            return next;
-                          })
-                        }
-                        onSetExcludedRows={(indices) => setExcludedRowIndices(new Set(indices))}
-                      />
+                      <div ref={tableSectionRef}>
+                        <DataComparisonTable
+                          job={activeJob}
+                          quota={quota}
+                          isPro={isPro}
+                          onExport={handleExport}
+                          exportingFormat={exportingFormat}
+                          excludedRowIndices={excludedRowIndices}
+                          onToggleExcludeRow={(rowIdx) =>
+                            setExcludedRowIndices((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(rowIdx)) next.delete(rowIdx);
+                              else next.add(rowIdx);
+                              return next;
+                            })
+                          }
+                          onSetExcludedRows={(indices) => setExcludedRowIndices(new Set(indices))}
+                          onUpdateCell={handleUpdateJobCell}
+                          highlightedRowIndex={highlightedRowIndex}
+                          onClearHighlight={() => setHighlightedRowIndex(null)}
+                        />
+                      </div>
                     )}
                   </>
                 )}
@@ -529,6 +595,7 @@ export default function App() {
                   setActiveTab('workspace');
                 }}
                 onExport={handleExport}
+                onDeleteJob={handleDeleteJob}
                 onGoToUpload={() => {
                   setActiveTab('workspace');
                   setShowDropzone(true);

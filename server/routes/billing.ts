@@ -9,36 +9,124 @@ import {
   resetAccountToFreeForTesting,
 } from '../db.ts';
 import {
-  getVerifiedPaddleToken,
   resolveAuthoritativeQuota,
   resolveUserId,
-  VALID_PADDLE_SUBSCRIPTION_TOKEN_RE,
+  VALID_PADDLE_LIVE_ID_RE,
 } from '../middleware/monetization.ts';
 
 export const billingRouter = express.Router();
 
-function resolveValidPaddlePriceId(value: string | undefined, fallback: string): string {
-  const trimmed = value?.trim();
-  if (trimmed && /^pri_[a-z0-9]{20,}$/.test(trimmed)) {
-    return trimmed;
-  }
-  return fallback;
-}
+const PADDLE_LIVE_API_BASE = 'https://api.paddle.com';
 
-const PADDLE_PRO_PRICE_ID = resolveValidPaddlePriceId(
-  process.env.VITE_PADDLE_PRO_PRICE_ID,
-  'pri_01m7r5t4g1487ktfj68gzrs431'
-);
-const PADDLE_TOKEN_PACK_PRICE_ID = resolveValidPaddlePriceId(
-  process.env.VITE_PADDLE_TOKEN_PACK_PRICE_ID,
-  'pri_01m7s0y3v873p7gxwr0v1ggc6c'
-);
-
-function isConfiguredSecret(value: string | undefined): boolean {
+function isConfiguredValue(value: string | undefined): boolean {
   if (!value) return false;
   const trimmed = value.trim();
   if (!trimmed) return false;
-  return !/placeholder|your_server_api_key/i.test(trimmed);
+  return !/placeholder|your_server_api_key|your_client_token|my_app_url/i.test(trimmed);
+}
+
+interface LivePaddleConfigStatus {
+  apiKey: string | null;
+  apiKeyIsSandbox: boolean;
+  webhookSecret: string | null;
+  clientToken: string | null;
+  clientTokenIsSandbox: boolean;
+  proPriceId: string | null;
+  tokenPackPriceId: string | null;
+  missingConfig: string[];
+  checkoutReady: boolean;
+  isFullyConfigured: boolean;
+}
+
+function getLivePaddleConfig(): LivePaddleConfigStatus {
+  const rawApiKey = (process.env.PADDLE_API_KEY || '').trim();
+  const apiKeyIsSandbox = rawApiKey.startsWith('pdl_sdbx_');
+  const apiKey =
+    isConfiguredValue(rawApiKey) && !apiKeyIsSandbox && rawApiKey.startsWith('pdl_live_')
+      ? rawApiKey
+      : null;
+
+  const rawWebhookSecret = (process.env.PADDLE_WEBHOOK_SECRET_KEY || '').trim();
+  const webhookSecret =
+    isConfiguredValue(rawWebhookSecret) && rawWebhookSecret.startsWith('pdl_ntfset_')
+      ? rawWebhookSecret
+      : null;
+
+  const rawClientToken = (
+    process.env.VITE_PADDLE_CLIENT_TOKEN ||
+    process.env.PADDLE_CLIENT_TOKEN ||
+    ''
+  ).trim();
+  const clientTokenIsSandbox = rawClientToken.startsWith('test_');
+  const clientToken =
+    isConfiguredValue(rawClientToken) &&
+    !clientTokenIsSandbox &&
+    /^live_[a-zA-Z0-9]{20,}$/.test(rawClientToken)
+      ? rawClientToken
+      : null;
+
+  const rawProPrice = (
+    process.env.VITE_PADDLE_PRO_PRICE_ID ||
+    process.env.PADDLE_PRO_PRICE_ID ||
+    ''
+  ).trim();
+  const proPriceId =
+    isConfiguredValue(rawProPrice) && /^pri_[a-z0-9]{20,}$/.test(rawProPrice)
+      ? rawProPrice
+      : null;
+
+  const rawTokenPackPrice = (
+    process.env.VITE_PADDLE_TOKEN_PACK_PRICE_ID ||
+    process.env.PADDLE_TOKEN_PACK_PRICE_ID ||
+    ''
+  ).trim();
+  const tokenPackPriceId =
+    isConfiguredValue(rawTokenPackPrice) && /^pri_[a-z0-9]{20,}$/.test(rawTokenPackPrice)
+      ? rawTokenPackPrice
+      : null;
+
+  const missingConfig: string[] = [];
+  if (!apiKey) {
+    missingConfig.push(
+      apiKeyIsSandbox
+        ? 'PADDLE_API_KEY (currently a sandbox pdl_sdbx_ key — replace with a Live pdl_live_ key)'
+        : 'PADDLE_API_KEY (Live API key starting with pdl_live_)'
+    );
+  }
+  if (!webhookSecret) {
+    missingConfig.push('PADDLE_WEBHOOK_SECRET_KEY (Live Notification secret starting with pdl_ntfset_)');
+  }
+  if (!clientToken) {
+    missingConfig.push(
+      clientTokenIsSandbox
+        ? 'VITE_PADDLE_CLIENT_TOKEN (currently a sandbox test_ token — replace with a Live live_ token)'
+        : 'VITE_PADDLE_CLIENT_TOKEN (Live client-side token starting with live_)'
+    );
+  }
+  if (!proPriceId) {
+    missingConfig.push('VITE_PADDLE_PRO_PRICE_ID (Live $40/mo Pro Price ID starting with pri_)');
+  }
+  if (!tokenPackPriceId) {
+    missingConfig.push('VITE_PADDLE_TOKEN_PACK_PRICE_ID (Live $5 Token Pack Price ID starting with pri_)');
+  }
+
+  const checkoutReady = Boolean(apiKey && clientToken && (proPriceId || tokenPackPriceId));
+  const isFullyConfigured = Boolean(
+    apiKey && webhookSecret && clientToken && proPriceId && tokenPackPriceId
+  );
+
+  return {
+    apiKey,
+    apiKeyIsSandbox,
+    webhookSecret,
+    clientToken,
+    clientTokenIsSandbox,
+    proPriceId,
+    tokenPackPriceId,
+    missingConfig,
+    checkoutReady,
+    isFullyConfigured,
+  };
 }
 
 /**
@@ -61,7 +149,12 @@ function verifyPaddleSignature(
 
   const ts = parts.ts;
   const h1 = parts.h1;
-  if (!ts || !h1) return false;
+  if (!ts || !h1 || !/^[a-f0-9]{64}$/i.test(h1)) return false;
+
+  const tsNum = Number(ts);
+  if (!Number.isFinite(tsNum) || Math.abs(Math.floor(Date.now() / 1000) - tsNum) > 300) {
+    return false;
+  }
 
   const signedPayload = `${ts}:${rawBody}`;
   const expectedHex = crypto
@@ -84,10 +177,8 @@ function resolveCheckoutUrl(req: express.Request): string | undefined {
     req.get('x-forwarded-host')
       ? `${req.get('x-forwarded-proto') || 'https'}://${req.get('x-forwarded-host')}`
       : undefined,
-    req.get('host') ? `${req.protocol}://${req.get('host')}` : undefined,
   ];
 
-  let httpFallback: string | undefined;
   for (const candidate of candidates) {
     if (!candidate) continue;
     const trimmed = candidate.trim();
@@ -97,27 +188,59 @@ function resolveCheckoutUrl(req: express.Request): string | undefined {
       if (parsed.protocol === 'https:') {
         return parsed.origin;
       }
-      if (parsed.protocol === 'http:' && !httpFallback) {
-        httpFallback = parsed.origin;
-      }
     } catch {
       // Ignore malformed URL candidate
     }
   }
-  return httpFallback;
+  return undefined;
 }
 
 /**
- * Initiates a Paddle or Stripe checkout session.
- * When PADDLE_API_KEY is configured, creates a Paddle transaction server-side so client-side
- * checkout receives a verified transactionId (and catches 403/domain/price errors cleanly).
- * Otherwise returns sandbox checkout metadata for seamless local testing.
+ * Public, non-secret Live Billing configuration & readiness status.
+ * Never returns private secrets (PADDLE_API_KEY / PADDLE_WEBHOOK_SECRET_KEY).
+ */
+billingRouter.get('/config', (_req, res) => {
+  const cfg = getLivePaddleConfig();
+  res.json({
+    environment: 'production' as const,
+    liveMode: true,
+    isConfigured: cfg.isFullyConfigured,
+    checkoutReady: cfg.checkoutReady,
+    clientToken: cfg.clientToken,
+    proPriceId: cfg.proPriceId,
+    tokenPackPriceId: cfg.tokenPackPriceId,
+    webhookPath: '/api/billing/webhook/paddle',
+    checks: {
+      apiKey: {
+        configured: Boolean(cfg.apiKey),
+        isSandboxKey: cfg.apiKeyIsSandbox,
+      },
+      webhookSecret: {
+        configured: Boolean(cfg.webhookSecret),
+      },
+      clientToken: {
+        configured: Boolean(cfg.clientToken),
+        isSandboxToken: cfg.clientTokenIsSandbox,
+      },
+      proPriceId: {
+        configured: Boolean(cfg.proPriceId),
+      },
+      tokenPackPriceId: {
+        configured: Boolean(cfg.tokenPackPriceId),
+      },
+    },
+    missingConfig: cfg.missingConfig,
+  });
+});
+
+/**
+ * Creates a LIVE Paddle Billing transaction via https://api.paddle.com/transactions
+ * so Paddle Checkout receives a server-verified live transactionId bound to userId & plan.
  */
 billingRouter.post('/checkout', async (req, res) => {
   const userId = resolveUserId(req);
-  const { plan = 'pro', provider = 'paddle' } = req.body as {
+  const { plan = 'pro' } = req.body as {
     plan?: 'pro' | 'token_pack';
-    provider?: 'stripe' | 'paddle';
   };
 
   if (plan !== 'pro' && plan !== 'token_pack') {
@@ -125,204 +248,364 @@ billingRouter.post('/checkout', async (req, res) => {
     return;
   }
 
+  const cfg = getLivePaddleConfig();
+  const priceId = plan === 'pro' ? cfg.proPriceId : cfg.tokenPackPriceId;
   const amountCents = plan === 'pro' ? 4000 : 500;
-  const sessionId = `cs_${provider}_${crypto.randomUUID().slice(0, 14)}`;
-  const priceId = plan === 'pro' ? PADDLE_PRO_PRICE_ID : PADDLE_TOKEN_PACK_PRICE_ID;
   const checkoutUrl = resolveCheckoutUrl(req);
 
-  let transactionId: string | undefined;
-  let canOpenPaddleOverlay = false;
-  let paddleFallbackReason: string | undefined;
-  let paddleErrorCode: string | undefined;
-
-  if (provider === 'paddle' && isConfiguredSecret(process.env.PADDLE_API_KEY)) {
-    const apiKey = process.env.PADDLE_API_KEY!.trim();
-    const isLiveKey =
-      apiKey.startsWith('pdl_live_') ||
-      (!apiKey.startsWith('pdl_sdbx_') && process.env.VITE_PADDLE_ENV === 'production');
-    const paddleApiBase = isLiveKey
-      ? 'https://api.paddle.com'
-      : 'https://sandbox-api.paddle.com';
-
-    const createPaddleTransaction = async (includeCheckoutUrl: boolean) => {
-      const payload: Record<string, unknown> = {
-        items: [{ price_id: priceId, quantity: 1 }],
-        custom_data: {
-          userId,
-          plan,
-        },
-      };
-      if (includeCheckoutUrl && checkoutUrl) {
-        payload.checkout = { url: checkoutUrl };
-      }
-      return fetch(`${paddleApiBase}/transactions`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      });
-    };
-
-    try {
-      let paddleRes = await createPaddleTransaction(Boolean(checkoutUrl));
-
-      if (!paddleRes.ok && checkoutUrl) {
-        const firstErr = (await paddleRes.clone().json().catch(() => null)) as {
-          error?: { code?: string; detail?: string };
-        } | null;
-
-        if (firstErr?.error?.code === 'transaction_default_checkout_url_not_set' && !isLiveKey) {
-          // Attempt to auto-configure the Sandbox Default Payment Link if API key permits it
-          try {
-            const patchRes = await fetch(`${paddleApiBase}/settings/checkout-url`, {
-              method: 'PATCH',
-              headers: {
-                Authorization: `Bearer ${apiKey}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({ default_url: checkoutUrl }),
-            });
-            if (patchRes.ok) {
-              const retryAfterPatch = await createPaddleTransaction(true);
-              if (retryAfterPatch.ok) {
-                paddleRes = retryAfterPatch;
-              }
-            }
-          } catch {
-            // Fall through to structured fallback response if key lacks checkout_settings.write scope
-          }
-        } else if (
-          firstErr?.error?.code &&
-          firstErr.error.code !== 'transaction_default_checkout_url_not_set'
-        ) {
-          // If explicit checkout.url is rejected (e.g. unapproved domain), retry with account default link
-          const retryRes = await createPaddleTransaction(false);
-          if (retryRes.ok) {
-            paddleRes = retryRes;
-          }
-        }
-      }
-
-      if (paddleRes.ok) {
-        const paddleJson = (await paddleRes.json()) as { data?: { id?: string } };
-        if (paddleJson?.data?.id) {
-          transactionId = paddleJson.data.id;
-          canOpenPaddleOverlay = true;
-        }
-      } else {
-        const errPayload = (await paddleRes.json().catch(() => null)) as {
-          error?: { code?: string; detail?: string };
-        } | null;
-        paddleErrorCode = errPayload?.error?.code;
-        paddleFallbackReason =
-          errPayload?.error?.detail ||
-          `Paddle API returned HTTP ${paddleRes.status} (${errPayload?.error?.code || 'forbidden'}).`;
-      }
-    } catch (err) {
-      paddleFallbackReason =
-        err instanceof Error ? err.message : 'Unable to reach Paddle Billing API.';
-    }
+  if (!cfg.apiKey || !cfg.clientToken || !priceId) {
+    res.status(503).json({
+      error: 'LIVE_BILLING_NOT_CONFIGURED',
+      code: 'LIVE_BILLING_NOT_CONFIGURED',
+      message:
+        'Live Paddle Billing credentials are not fully configured yet. Add your Live Paddle keys in AI Studio Secrets to accept real payments.',
+      missingConfig: cfg.missingConfig,
+      environment: 'production',
+      liveMode: true,
+    });
+    return;
   }
 
-  res.json({
-    sessionId,
-    provider,
-    plan,
-    priceId: provider === 'paddle' ? priceId : undefined,
-    transactionId,
-    canOpenPaddleOverlay,
-    paddleFallbackReason,
-    paddleErrorCode,
-    suggestedCheckoutUrl: checkoutUrl,
-    amountCents,
-    sandboxMode:
-      provider === 'paddle'
-        ? (process.env.VITE_PADDLE_ENV || 'sandbox') !== 'production' ||
-          !isConfiguredSecret(process.env.PADDLE_API_KEY)
-        : !isConfiguredSecret(process.env.STRIPE_SECRET_KEY),
-    checkoutMetadata: {
-      userId,
-      tier: plan,
-      priceId: provider === 'paddle' ? priceId : undefined,
-      tokensToAdd: plan === 'token_pack' ? 15 : 0,
-    },
-  });
+  const createLiveTransaction = async (includeCheckoutUrl: boolean) => {
+    const payload: Record<string, unknown> = {
+      items: [{ price_id: priceId, quantity: 1 }],
+      custom_data: {
+        userId,
+        plan,
+      },
+    };
+    if (includeCheckoutUrl && checkoutUrl) {
+      payload.checkout = { url: checkoutUrl };
+    }
+    return fetch(`${PADDLE_LIVE_API_BASE}/transactions`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+  };
+
+  try {
+    let paddleRes = await createLiveTransaction(Boolean(checkoutUrl));
+
+    if (!paddleRes.ok && checkoutUrl) {
+      const firstErr = (await paddleRes.clone().json().catch(() => null)) as {
+        error?: { code?: string; detail?: string };
+      } | null;
+
+      // If explicit checkout.url is not on the approved domain list yet, retry using Paddle account Default Payment Link
+      if (
+        firstErr?.error?.code &&
+        firstErr.error.code !== 'transaction_default_checkout_url_not_set'
+      ) {
+        const retryRes = await createLiveTransaction(false);
+        if (retryRes.ok) {
+          paddleRes = retryRes;
+        }
+      }
+    }
+
+    if (!paddleRes.ok) {
+      const errPayload = (await paddleRes.json().catch(() => null)) as {
+        error?: { code?: string; detail?: string };
+      } | null;
+      const errCode = errPayload?.error?.code || 'paddle_live_error';
+      const errDetail =
+        errPayload?.error?.detail ||
+        `Paddle Live API returned HTTP ${paddleRes.status} (${errCode}).`;
+
+      res.status(502).json({
+        error: 'PADDLE_LIVE_CHECKOUT_FAILED',
+        code: errCode,
+        message: errDetail,
+        suggestedCheckoutUrl: checkoutUrl,
+        environment: 'production',
+        liveMode: true,
+      });
+      return;
+    }
+
+    const paddleJson = (await paddleRes.json()) as {
+      data?: { id?: string; checkout?: { url?: string } };
+    };
+    const transactionId = paddleJson?.data?.id;
+    if (!transactionId) {
+      res.status(502).json({
+        error: 'PADDLE_LIVE_CHECKOUT_FAILED',
+        message: 'Paddle Live API did not return a transaction ID.',
+      });
+      return;
+    }
+
+    res.json({
+      sessionId: `cs_paddle_live_${crypto.randomUUID().slice(0, 12)}`,
+      provider: 'paddle',
+      environment: 'production',
+      liveMode: true,
+      plan,
+      priceId,
+      transactionId,
+      canOpenPaddleOverlay: true,
+      suggestedCheckoutUrl: paddleJson?.data?.checkout?.url || checkoutUrl,
+      amountCents,
+    });
+  } catch (err) {
+    res.status(502).json({
+      error: 'PADDLE_LIVE_UNREACHABLE',
+      message:
+        err instanceof Error
+          ? err.message
+          : 'Unable to reach Paddle Live Billing API (api.paddle.com).',
+    });
+  }
 });
 
+interface PaddleTransactionResponse {
+  data?: {
+    id?: string;
+    status?: string;
+    subscription_id?: string | null;
+    custom_data?: { userId?: string; user_id?: string; plan?: string };
+    details?: { totals?: { total?: string | number } };
+    items?: Array<{ price?: { id?: string } }>;
+  };
+}
+
+interface PaddleSubscriptionResponse {
+  data?: {
+    id?: string;
+    status?: string;
+    custom_data?: { userId?: string; user_id?: string; plan?: string };
+    items?: Array<{ price?: { id?: string } }>;
+  };
+}
+
 /**
- * Completes a Paddle checkout sync ONLY when a verified Paddle subscription/transaction token is supplied.
+ * Verifies a completed LIVE Paddle Checkout directly against https://api.paddle.com
+ * before unlocking Pro or crediting Token Pack balance in SQLite.
  */
-billingRouter.post('/sandbox-complete', (req, res) => {
+billingRouter.post('/verify-checkout', async (req, res) => {
   const userId = resolveUserId(req);
-  const { plan = 'pro', provider = 'paddle', paddleTokenId } = req.body as {
-    plan?: 'pro' | 'token_pack';
-    provider?: 'stripe' | 'paddle';
+  const { transactionId, subscriptionId, paddleTokenId } = req.body as {
+    transactionId?: string;
+    subscriptionId?: string;
     paddleTokenId?: string;
   };
 
-  const verifiedToken =
-    getVerifiedPaddleToken(req) ||
-    (typeof paddleTokenId === 'string' &&
-    VALID_PADDLE_SUBSCRIPTION_TOKEN_RE.test(paddleTokenId.trim())
-      ? paddleTokenId.trim()
-      : null);
+  const candidateTxId = (transactionId || '').trim();
+  const candidateSubId = (subscriptionId || '').trim();
+  const fallbackId = (paddleTokenId || '').trim();
 
-  if (!verifiedToken) {
+  const targetId =
+    (candidateTxId.startsWith('txn_') && VALID_PADDLE_LIVE_ID_RE.test(candidateTxId)
+      ? candidateTxId
+      : '') ||
+    (candidateSubId.startsWith('sub_') && VALID_PADDLE_LIVE_ID_RE.test(candidateSubId)
+      ? candidateSubId
+      : '') ||
+    (VALID_PADDLE_LIVE_ID_RE.test(fallbackId) && !/sandbox/i.test(fallbackId)
+      ? fallbackId
+      : '');
+
+  if (!targetId) {
     res.status(402).json({
       error: 'PAYMENT_VERIFICATION_REQUIRED',
       code: 'PAYMENT_VERIFICATION_REQUIRED',
       requiredPlan: 'pro',
-      message: 'A verified Paddle checkout transaction is required to activate Pro.',
+      message: 'A real Paddle Live transaction or subscription ID is required to activate access.',
       upgradeRequired: true,
     });
     return;
   }
 
-  const amountCents = plan === 'pro' ? 4000 : 500;
-  const eventType =
-    provider === 'paddle'
-      ? plan === 'pro'
-        ? 'subscription.activated'
-        : 'transaction.completed'
-      : plan === 'pro'
-      ? 'checkout.session.completed'
-      : 'token_pack.purchased';
+  const cfg = getLivePaddleConfig();
+  if (!cfg.apiKey) {
+    res.status(503).json({
+      error: 'LIVE_BILLING_NOT_CONFIGURED',
+      code: 'LIVE_BILLING_NOT_CONFIGURED',
+      message: 'Server cannot verify live payment because PADDLE_API_KEY (pdl_live_...) is not configured.',
+      missingConfig: cfg.missingConfig,
+    });
+    return;
+  }
 
-  const quota = applyBillingUpgrade({
-    userId,
-    provider,
-    eventType,
-    tier: plan,
-    tokensToAdd: plan === 'token_pack' ? 15 : 0,
-    amountCents,
-    payload: {
-      mode: 'verified_checkout',
-      plan,
-      provider,
-      paddleTokenId: verifiedToken,
-      timestamp: new Date().toISOString(),
-    },
-  });
+  try {
+    const isTxn = targetId.startsWith('txn_');
+    const endpoint = isTxn
+      ? `${PADDLE_LIVE_API_BASE}/transactions/${encodeURIComponent(targetId)}`
+      : `${PADDLE_LIVE_API_BASE}/subscriptions/${encodeURIComponent(targetId)}`;
 
-  res.json({
-    ok: true,
+    const paddleRes = await fetch(endpoint, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${cfg.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+    });
+
+    if (!paddleRes.ok) {
+      res.status(402).json({
+        error: 'PAYMENT_NOT_VERIFIED',
+        code: 'PAYMENT_NOT_VERIFIED',
+        message: 'Could not verify this payment with Paddle Live API. Please wait a moment or contact support.',
+        upgradeRequired: true,
+      });
+      return;
+    }
+
+    if (isTxn) {
+      const body = (await paddleRes.json()) as PaddleTransactionResponse;
+      const txn = body?.data;
+      const status = String(txn?.status || '').toLowerCase();
+      if (!txn || !['completed', 'paid', 'billed'].includes(status)) {
+        res.status(402).json({
+          error: 'PAYMENT_NOT_COMPLETED',
+          code: 'PAYMENT_NOT_COMPLETED',
+          message: `Transaction ${targetId} is currently "${status || 'pending'}" and not yet paid.`,
+          upgradeRequired: true,
+        });
+        return;
+      }
+
+      const itemPriceIds = (txn.items || [])
+        .map((i) => i.price?.id)
+        .filter((id): id is string => Boolean(id));
+
+      const matchedPro = Boolean(cfg.proPriceId && itemPriceIds.includes(cfg.proPriceId));
+      const matchedTokenPack = Boolean(
+        cfg.tokenPackPriceId && itemPriceIds.includes(cfg.tokenPackPriceId)
+      );
+
+      if (!matchedPro && !matchedTokenPack) {
+        res.status(402).json({
+          error: 'UNRECOGNIZED_PRICE_ID',
+          code: 'UNRECOGNIZED_PRICE_ID',
+          message: 'Verified Paddle transaction does not match any configured DocuCleanse Live Price ID.',
+          upgradeRequired: true,
+        });
+        return;
+      }
+
+      const verifiedTier: 'pro' | 'token_pack' = matchedPro ? 'pro' : 'token_pack';
+      const rawTotal = txn.details?.totals?.total;
+      const amountCents =
+        rawTotal !== undefined && rawTotal !== null && !Number.isNaN(Number(rawTotal))
+          ? Number(rawTotal)
+          : verifiedTier === 'pro'
+          ? 4000
+          : 500;
+
+      const resolvedUser = txn.custom_data?.userId || txn.custom_data?.user_id || userId;
+      const { quota } = applyBillingUpgrade({
+        userId: resolvedUser,
+        provider: 'paddle',
+        eventType: verifiedTier === 'pro' ? 'subscription.activated' : 'transaction.completed',
+        tier: verifiedTier,
+        tokensToAdd: verifiedTier === 'token_pack' ? 15 : 0,
+        amountCents,
+        externalEventId: `live_txn_${targetId}`,
+        payload: {
+          mode: 'live_verified_api',
+          paddleId: targetId,
+          subscriptionId: txn.subscription_id || null,
+          status,
+          verifiedAt: new Date().toISOString(),
+        },
+      });
+
+      res.json({
+        ok: true,
+        verified: true,
+        message:
+          verifiedTier === 'pro'
+            ? 'Payment verified via Paddle Live! DocuCleanse Pro ($40/mo) is now active.'
+            : 'Payment verified via Paddle Live! 15 Pro file clean tokens have been added.',
+        quota,
+      });
+      return;
+    }
+
+    // Subscription verification path
+    const subBody = (await paddleRes.json()) as PaddleSubscriptionResponse;
+    const sub = subBody?.data;
+    const status = String(sub?.status || '').toLowerCase();
+    if (!sub || !['active', 'trialing'].includes(status)) {
+      res.status(402).json({
+        error: 'SUBSCRIPTION_NOT_ACTIVE',
+        code: 'SUBSCRIPTION_NOT_ACTIVE',
+        message: `Subscription ${targetId} is currently "${status || 'inactive'}".`,
+        upgradeRequired: true,
+      });
+      return;
+    }
+
+    const itemPriceIds = (sub.items || [])
+      .map((i) => i.price?.id)
+      .filter((id): id is string => Boolean(id));
+
+    if (cfg.proPriceId && !itemPriceIds.includes(cfg.proPriceId)) {
+      res.status(402).json({
+        error: 'UNRECOGNIZED_PRICE_ID',
+        code: 'UNRECOGNIZED_PRICE_ID',
+        message: 'Verified Paddle subscription does not match the configured DocuCleanse Pro Price ID.',
+        upgradeRequired: true,
+      });
+      return;
+    }
+
+    const resolvedUser = sub.custom_data?.userId || sub.custom_data?.user_id || userId;
+    const { quota } = applyBillingUpgrade({
+      userId: resolvedUser,
+      provider: 'paddle',
+      eventType: 'subscription.activated',
+      tier: 'pro',
+      tokensToAdd: 0,
+      amountCents: 4000,
+      externalEventId: `live_sub_${targetId}`,
+      payload: {
+        mode: 'live_verified_api',
+        paddleId: targetId,
+        status,
+        verifiedAt: new Date().toISOString(),
+      },
+    });
+
+    res.json({
+      ok: true,
+      verified: true,
+      message: 'Subscription verified via Paddle Live! DocuCleanse Pro ($40/mo) is now active.',
+      quota,
+    });
+  } catch (err) {
+    res.status(502).json({
+      error: 'PADDLE_VERIFICATION_ERROR',
+      message:
+        err instanceof Error
+          ? err.message
+          : 'Failed to verify payment with Paddle Live API.',
+    });
+  }
+});
+
+/**
+ * Legacy sandbox-complete endpoint disabled in Live Mode so unverified upgrades are impossible.
+ */
+billingRouter.post('/sandbox-complete', (_req, res) => {
+  res.status(402).json({
+    error: 'SANDBOX_MODE_DISABLED',
+    code: 'SANDBOX_MODE_DISABLED',
     message:
-      plan === 'pro'
-        ? `Upgraded to DocuCleanse Pro ($40/mo) via ${provider === 'paddle' ? 'Paddle' : 'Stripe'} — unlimited cleans & exports unlocked.`
-        : `Added 15 Pro-grade file clean tokens ($5 Token Pack) via ${provider === 'paddle' ? 'Paddle' : 'Stripe'}.`,
-    quota,
+      'Sandbox bypass is disabled in Live Production Mode. Complete payment through Paddle Live Checkout.',
+    upgradeRequired: true,
   });
 });
 
 /**
- * Paddle Billing Webhook Handler
- * Receives express.raw({ type: 'application/json' }) from server.ts for HMAC SHA-256 verification.
- * Handles:
- * - subscription.created / subscription.activated -> users.plan = 'pro'
- * - transaction.completed / transaction.paid -> token pack (+15 tokens) or pro fulfillment
- * - subscription.canceled -> reverts users.plan = 'free'
+ * Paddle Billing LIVE Webhook Handler
+ * Receives express.raw({ type: 'application/json' }) from server.ts.
+ * STRICT FAIL-CLOSED: Requires configured PADDLE_WEBHOOK_SECRET_KEY & valid HMAC SHA-256 signature.
  */
 billingRouter.post('/webhook/paddle', (req, res) => {
   const rawBody = Buffer.isBuffer(req.body)
@@ -331,19 +614,27 @@ billingRouter.post('/webhook/paddle', (req, res) => {
     ? req.body
     : JSON.stringify(req.body ?? {});
 
-  const secretKey = process.env.PADDLE_WEBHOOK_SECRET_KEY;
-  const signatureHeader = req.header('paddle-signature');
+  const cfg = getLivePaddleConfig();
+  if (!cfg.webhookSecret) {
+    res.status(503).json({
+      error: 'PADDLE_WEBHOOK_SECRET_NOT_CONFIGURED',
+      message: 'Live Paddle webhook secret (PADDLE_WEBHOOK_SECRET_KEY) is not configured on the server.',
+    });
+    return;
+  }
 
-  if (secretKey && secretKey !== 'pdl_ntfset_placeholder') {
-    if (!verifyPaddleSignature(rawBody, signatureHeader, secretKey)) {
-      res.status(401).json({ error: 'Invalid Paddle-Signature HMAC SHA-256 verification.' });
-      return;
-    }
+  const signatureHeader = req.header('paddle-signature');
+  if (!verifyPaddleSignature(rawBody, signatureHeader, cfg.webhookSecret)) {
+    res.status(401).json({ error: 'Invalid Paddle-Signature HMAC SHA-256 verification.' });
+    return;
   }
 
   let event: {
+    event_id?: string;
     event_type?: string;
     data?: {
+      id?: string;
+      status?: string;
       custom_data?: {
         userId?: string;
         user_id?: string;
@@ -363,18 +654,18 @@ billingRouter.post('/webhook/paddle', (req, res) => {
     return;
   }
 
-  const eventType = event?.event_type || 'subscription.activated';
+  const eventType = event?.event_type || '';
   const custom = event?.data?.custom_data;
   const userId = custom?.userId || custom?.user_id || resolveUserId(req);
 
+  const itemPriceIds = (event?.data?.items || [])
+    .map((item) => item.price?.id)
+    .filter((id): id is string => Boolean(id));
+
   const requestedPlan = custom?.plan || custom?.tier;
   const isTokenPack =
-    requestedPlan === 'token_pack' ||
-    Boolean(
-      event?.data?.items?.some(
-        (item) => item.price?.id === PADDLE_TOKEN_PACK_PRICE_ID
-      )
-    );
+    (cfg.tokenPackPriceId && itemPriceIds.includes(cfg.tokenPackPriceId)) ||
+    requestedPlan === 'token_pack';
 
   const rawTotal = event?.data?.details?.totals?.total;
   const parsedTotal =
@@ -384,128 +675,123 @@ billingRouter.post('/webhook/paddle', (req, res) => {
       ? 500
       : 4000;
 
-  if (eventType === 'subscription.created' || eventType === 'subscription.activated') {
-    const quota = applyBillingUpgrade({
+  const externalEventId =
+    event?.event_id || (event?.data?.id ? `wh_${eventType}_${event.data.id}` : undefined);
+
+  if (
+    eventType === 'subscription.created' ||
+    eventType === 'subscription.activated' ||
+    (eventType === 'subscription.updated' &&
+      ['active', 'trialing'].includes(String(event?.data?.status || '').toLowerCase()))
+  ) {
+    const { quota, alreadyProcessed } = applyBillingUpgrade({
       userId,
       provider: 'paddle',
       eventType,
       tier: 'pro',
       amountCents: parsedTotal,
-      payload: event,
+      externalEventId,
+      payload: { ...event, mode: 'live_verified_webhook' },
     });
-    res.json({ received: true, provider: 'paddle', processedEvent: eventType, quota });
+    res.json({
+      received: true,
+      provider: 'paddle',
+      processedEvent: eventType,
+      alreadyProcessed,
+      quota,
+    });
     return;
   }
 
   if (eventType === 'transaction.completed' || eventType === 'transaction.paid') {
-    const tier = isTokenPack ? 'token_pack' : 'pro';
-    const quota = applyBillingUpgrade({
+    const tier: 'pro' | 'token_pack' = isTokenPack ? 'token_pack' : 'pro';
+    const { quota, alreadyProcessed } = applyBillingUpgrade({
       userId,
       provider: 'paddle',
       eventType,
       tier,
       tokensToAdd: tier === 'token_pack' ? Number(custom?.tokensToAdd) || 15 : 0,
       amountCents: parsedTotal,
-      payload: event,
+      externalEventId: event?.data?.id ? `live_txn_${event.data.id}` : externalEventId,
+      payload: { ...event, mode: 'live_verified_webhook' },
     });
-    res.json({ received: true, provider: 'paddle', processedEvent: eventType, quota });
+    res.json({
+      received: true,
+      provider: 'paddle',
+      processedEvent: eventType,
+      alreadyProcessed,
+      quota,
+    });
     return;
   }
 
-  if (eventType === 'subscription.canceled') {
+  if (
+    eventType === 'subscription.canceled' ||
+    (eventType === 'subscription.updated' &&
+      ['canceled', 'paused'].includes(String(event?.data?.status || '').toLowerCase()))
+  ) {
     const quota = applySubscriptionCanceled({
       userId,
       provider: 'paddle',
       eventType,
-      payload: event,
+      payload: { ...event, mode: 'live_verified_webhook' },
     });
     res.json({ received: true, provider: 'paddle', processedEvent: eventType, quota });
     return;
   }
 
-  // Record unhandled Paddle events into billing_events audit table
   recordBillingAuditEvent({
     userId,
     provider: 'paddle',
-    eventType,
+    eventType: eventType || 'unknown',
     planGranted: 'audit_only',
     amountCents: 0,
-    payload: event,
+    payload: { ...event, mode: 'live_verified_webhook' },
   });
 
   res.json({ received: true, provider: 'paddle', ignored: true, eventType });
 });
 
 /**
- * Stripe Webhook Handler Stub
+ * Stripe Webhook endpoint (fail closed unless STRIPE_WEBHOOK_SECRET is configured)
  */
-billingRouter.post('/webhook/stripe', (req, res) => {
-  const sig = req.header('stripe-signature');
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-
-  if (
-    webhookSecret &&
-    webhookSecret !== 'whsec_placeholder' &&
-    sig &&
-    !sig.startsWith('t=')
-  ) {
-    res.status(400).json({ error: 'Invalid Stripe webhook signature format.' });
-    return;
-  }
-
-  const event = req.body as {
-    type?: string;
-    data?: {
-      object?: {
-        metadata?: { userId?: string; tier?: 'pro' | 'token_pack'; tokensToAdd?: number };
-        amount_total?: number;
-      };
-    };
-  };
-
-  const eventType = event?.type || 'checkout.session.completed';
-  const meta = event?.data?.object?.metadata;
-  const userId = meta?.userId || resolveUserId(req);
-  const tier = meta?.tier === 'token_pack' ? 'token_pack' : 'pro';
-  const amountCents = event?.data?.object?.amount_total ?? (tier === 'pro' ? 4000 : 500);
-
-  if (eventType === 'checkout.session.completed' || eventType === 'invoice.paid') {
-    const quota = applyBillingUpgrade({
-      userId,
-      provider: 'stripe',
-      eventType,
-      tier,
-      tokensToAdd: Number(meta?.tokensToAdd) || (tier === 'token_pack' ? 15 : 0),
-      amountCents,
-      payload: event,
-    });
-
-    res.json({ received: true, provider: 'stripe', processedEvent: eventType, quota });
-    return;
-  }
-
-  res.json({ received: true, ignored: true, eventType });
+billingRouter.post('/webhook/stripe', (_req, res) => {
+  res.status(503).json({
+    error: 'STRIPE_NOT_ENABLED',
+    message: 'DocuCleanse Live Production Billing is configured for Paddle Billing.',
+  });
 });
 
 /**
- * Billing event audit log + sandbox testing controls (reset to Free / simulate exhausted quota)
+ * Billing event audit log + live account status
  */
 billingRouter.get('/status', (req, res) => {
   const { userId, quota } = resolveAuthoritativeQuota(req);
   const events = db
     .prepare(
       `SELECT id, provider, event_type, plan_granted, amount_cents, created_at
-       FROM billing_events WHERE user_id = ? ORDER BY created_at DESC LIMIT 15`
+       FROM billing_events WHERE user_id = ? ORDER BY created_at DESC LIMIT 20`
     )
     .all(userId);
 
-  res.json({ quota, events });
+  res.json({ quota, events, liveMode: true });
 });
 
+/**
+ * Free-tier quota simulation helper (never alters an active Live Pro subscription)
+ */
 billingRouter.post('/demo-state', (req, res) => {
-  const userId = resolveUserId(req);
-  const { mode } = req.body as { mode: 'reset_free' | 'exhaust_free' };
+  const { userId, quota: currentQuota, isVerifiedPro } = resolveAuthoritativeQuota(req);
+  if (isVerifiedPro) {
+    res.status(409).json({
+      error: 'ACTIVE_LIVE_SUBSCRIPTION',
+      message: 'Active Live Pro subscriptions cannot be modified by Free-tier quota controls.',
+      quota: currentQuota,
+    });
+    return;
+  }
 
+  const { mode } = req.body as { mode: 'reset_free' | 'exhaust_free' };
   if (mode === 'exhaust_free') {
     const quota = exhaustFreeQuotaForTesting(userId);
     res.json({ ok: true, quota });

@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Crosshair,
   FileCheck2,
   FileSignature,
   Lock,
@@ -18,6 +19,7 @@ interface AnomalyCardsProps {
   onExport?: (jobId: string, format: 'csv' | 'xlsx' | 'pdf' | 'certificate') => void;
   exportingFormat?: string | null;
   excludedRowIndices?: Set<number>;
+  onSelectAnomalyRow?: (rowIndex: number) => void;
 }
 
 function currencyCodeToPrefix(code: string): string {
@@ -64,6 +66,7 @@ export function AnomalyCards({
   onExport,
   exportingFormat,
   excludedRowIndices,
+  onSelectAnomalyRow,
 }: AnomalyCardsProps) {
   const [severityFilter, setSeverityFilter] = useState<'all' | AnomalySeverity>('all');
   const [copiedHash, setCopiedHash] = useState(false);
@@ -113,10 +116,15 @@ export function AnomalyCards({
         return null;
       }
       const neg = /^\(.*\)$/.test(t);
-      const c = t
+      let c = t
         .replace(/\b(USD|EUR|GBP|CAD|AUD|JPY|CHF|NZD|SGD|HKD|PKR|INR)\b/gi, '')
         .replace(/(CA\$|AU\$|US\$|NZ\$|HK\$|S\$|C\$|A\$|Rs\.?)/gi, '')
-        .replace(/[$,€£¥₹\s()]/g, '');
+        .replace(/[$€£¥₹\s()]/g, '');
+      if (/^-?\d{1,3}(\.\d{3})*,\d{1,2}$/.test(c) || /^-?\d+,\d{1,2}$/.test(c)) {
+        c = c.replace(/\./g, '').replace(',', '.');
+      } else {
+        c = c.replace(/,/g, '');
+      }
       if (!/^-?\d+(\.\d+)?$/.test(c)) return null;
       const n = Number(c);
       return Number.isFinite(n) ? (neg ? -Math.abs(n) : n) : null;
@@ -236,71 +244,71 @@ export function AnomalyCards({
     <section className="space-y-4">
       {/* 4-Column KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-xl border border-[#4E216B] bg-[#220833]/95 p-4 shadow-sm">
-          <div className="text-xs font-medium text-[#C8B3D8]">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="text-xs font-medium text-slate-600">
             {complianceMeta.excludedCount > 0 ? 'Active Reconciled Rows' : 'Rows Processed'}
           </div>
-          <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-white">
+          <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-slate-900">
             {complianceMeta.rowsCleaned}
           </div>
-          <div className="mt-1 text-xs text-[#A98DC2] tabular-nums">
+          <div className="mt-1 text-xs text-slate-500 tabular-nums">
             {complianceMeta.excludedCount > 0
               ? `${complianceMeta.excludedCount} duplicate${complianceMeta.excludedCount > 1 ? 's' : ''} excluded · ${job.cleanedHeaders.length} cols`
               : `${job.cleanedHeaders.length} columns · ${(job.processingMs / 1000).toFixed(2)}s`}
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#D9B65B]/40 bg-[#220833]/95 p-4 shadow-sm">
-          <div className="text-xs font-medium text-[#E6C875]">
+        <div className="rounded-xl border border-blue-200 bg-white p-4 shadow-sm">
+          <div className="text-xs font-semibold text-blue-700">
             Cells Normalized
           </div>
-          <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#F4DA8C]">
+          <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-blue-600">
             {job.cellDiffs.length}
           </div>
-          <div className="mt-1 text-xs text-[#C8B3D8]">
+          <div className="mt-1 text-xs text-slate-500">
             Dates, currencies, phones &amp; casing
           </div>
         </div>
 
-        <div className="rounded-xl border border-rose-400/35 bg-[#260836]/95 p-4 shadow-sm">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-300">
-            <AlertCircle className="h-3.5 w-3.5 text-rose-400" />
+        <div className="rounded-xl border border-rose-200 bg-white p-4 shadow-sm">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-700">
+            <AlertCircle className="h-3.5 w-3.5 text-rose-600" />
             <span>Critical &amp; Financial Alerts</span>
           </div>
-          <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-rose-400">
+          <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-rose-600">
             {counts.critical}
           </div>
-          <div className="mt-1 text-xs text-[#C8B3D8]">
+          <div className="mt-1 text-xs text-slate-500">
             Formulas, balances &amp; FX flags
           </div>
         </div>
 
-        <div className="rounded-xl border border-amber-400/35 bg-[#260936]/95 p-4 shadow-sm">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F5C451]">
-            <AlertTriangle className="h-3.5 w-3.5 text-[#F5C451]" />
+        <div className="rounded-xl border border-amber-200 bg-white p-4 shadow-sm">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-700">
+            <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
             <span>Warnings &amp; Duplicates</span>
           </div>
-          <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#F5C451]">
+          <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-amber-600">
             {counts.warning}
           </div>
-          <div className="mt-1 text-xs text-[#C8B3D8] tabular-nums">
+          <div className="mt-1 text-xs text-slate-500 tabular-nums">
             {counts.fixed} auto-repaired entries
           </div>
         </div>
       </div>
 
       {/* Institutional Audit Trail & Compliance Metadata */}
-      <div className="rounded-xl border border-[#4E216B] bg-[#220833]/95 overflow-hidden shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#461B63] px-5 py-3">
+      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/70 px-5 py-3">
           <div className="flex items-center gap-2 text-xs min-w-0">
-            <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
-            <span className="font-semibold text-white text-sm">
+            <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+            <span className="font-semibold text-slate-900 text-sm">
               Institutional Audit Trail &amp; Pre-Audit Compliance
             </span>
-            <span className="text-[#6A388C] hidden sm:inline" aria-hidden="true">
+            <span className="text-slate-300 hidden sm:inline" aria-hidden="true">
               ·
             </span>
-            <span className="font-mono text-[11px] text-[#BFA9D1] truncate hidden sm:inline">
+            <span className="font-mono text-[11px] text-slate-500 truncate hidden sm:inline">
               Report {job.id}
             </span>
           </div>
@@ -310,15 +318,15 @@ export function AnomalyCards({
               <FileCheck2
                 className={`h-3.5 w-3.5 shrink-0 ${
                   complianceMeta.rowChecksumMatch
-                    ? 'text-emerald-400'
-                    : 'text-[#F5C451]'
+                    ? 'text-emerald-600'
+                    : 'text-amber-600'
                 }`}
               />
               <span
-                className={`font-medium ${
+                className={`font-semibold ${
                   complianceMeta.rowChecksumMatch
-                    ? 'text-emerald-300'
-                    : 'text-[#F5C451]'
+                    ? 'text-emerald-700'
+                    : 'text-amber-700'
                 }`}
               >
                 {complianceMeta.rowChecksumMatch
@@ -332,7 +340,7 @@ export function AnomalyCards({
                 type="button"
                 disabled={exportingFormat !== null && exportingFormat !== undefined}
                 onClick={() => onExport(job.id, 'certificate')}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#F2DC92] via-[#DBB754] to-[#BD8E2A] hover:from-[#F8E6A6] hover:via-[#E5C261] hover:to-[#CA9A34] px-3 py-1.5 text-xs font-bold text-[#1A0526] transition-all whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
                 title={
                   isPro
                     ? 'Download Pre-Audit Processing Report PDF'
@@ -342,7 +350,7 @@ export function AnomalyCards({
                 {isPro ? (
                   <FileSignature className="h-3.5 w-3.5 shrink-0" />
                 ) : (
-                  <Lock className="h-3.5 w-3.5 text-[#3B0D58] shrink-0" />
+                  <Lock className="h-3.5 w-3.5 text-blue-100 shrink-0" />
                 )}
                 <span>
                   {exportingFormat === 'certificate'
@@ -354,24 +362,24 @@ export function AnomalyCards({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-[#461B63]">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-200">
           {/* File Hash (SHA-256) */}
           <div className="px-5 py-3.5 space-y-1 min-w-0">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-[#BFA9D1]">
+              <span className="text-[11px] font-medium text-slate-500">
                 File Hash (SHA-256)
               </span>
               {hasValidHash && (
                 <button
                   type="button"
                   onClick={handleCopyHash}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#E6C875] hover:text-white transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer"
                   title="Copy full SHA-256 signature"
                 >
                   {copiedHash ? (
                     <>
-                      <Check className="h-3 w-3 text-emerald-400" />
-                      <span>Copied</span>
+                      <Check className="h-3 w-3 text-emerald-600" />
+                      <span className="text-emerald-700">Copied</span>
                     </>
                   ) : (
                     <>
@@ -383,27 +391,27 @@ export function AnomalyCards({
               )}
             </div>
             <div
-              className="font-mono text-xs text-white truncate tabular-nums"
+              className="font-mono text-xs font-semibold text-slate-900 truncate tabular-nums"
               title={complianceMeta.fileHashSha256}
             >
               {hasValidHash
                 ? `${complianceMeta.fileHashSha256.slice(0, 16)}…${complianceMeta.fileHashSha256.slice(-12)}`
                 : complianceMeta.fileHashSha256}
             </div>
-            <div className="text-[11px] text-[#9F84B8]">
+            <div className="text-[11px] text-slate-500">
               Cryptographic source integrity
             </div>
           </div>
 
           {/* Audit Timestamp (UTC) */}
           <div className="px-5 py-3.5 space-y-1 min-w-0">
-            <div className="text-[11px] font-medium text-[#BFA9D1]">
+            <div className="text-[11px] font-medium text-slate-500">
               Timestamp (UTC)
             </div>
-            <div className="font-mono text-xs font-medium text-white tabular-nums">
+            <div className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
               {formatDisplayUtc(complianceMeta.timestampUtc)}
             </div>
-            <div className="text-[11px] text-[#9F84B8] truncate">
+            <div className="text-[11px] text-slate-500 truncate">
               {complianceMeta.detectedCurrencies.length > 0
                 ? `ISO-4217: ${complianceMeta.detectedCurrencies.join(' · ')}`
                 : 'Embedded in CSV, XLSX & PDF'}
@@ -412,14 +420,14 @@ export function AnomalyCards({
 
           {/* Row Verification Checksum */}
           <div className="px-5 py-3.5 space-y-1 min-w-0">
-            <div className="text-[11px] font-medium text-[#BFA9D1]">
+            <div className="text-[11px] font-medium text-slate-500">
               Row Verification Checksum
             </div>
-            <div className="font-mono text-xs font-medium text-white tabular-nums">
+            <div className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
               {complianceMeta.rowsIngested} Ingested / {complianceMeta.rowsCleaned}{' '}
               {complianceMeta.excludedCount > 0 ? 'Active' : 'Cleaned'}
             </div>
-            <div className="text-[11px] text-[#9F84B8] tabular-nums">
+            <div className="text-[11px] text-slate-500 tabular-nums">
               Confidence: {complianceMeta.reconciliationConfidenceScore.toFixed(1)}% Cleaned
               {complianceMeta.excludedCount > 0 ? ` · ${complianceMeta.excludedCount} suppressed` : ''}
             </div>
@@ -429,23 +437,23 @@ export function AnomalyCards({
           <div className="px-5 py-3.5 space-y-1 min-w-0">
             {hasFinancialData ? (
               <>
-                <div className="text-[11px] font-medium text-[#BFA9D1]">
+                <div className="text-[11px] font-medium text-slate-500">
                   Reconciled Variance Tracker
                   {complianceMeta.detectedCurrencies.length > 1 && (
-                    <span className="ml-1 text-[#F5C451] font-semibold">
+                    <span className="ml-1 text-amber-700 font-semibold">
                       (Unconverted Face Value)
                     </span>
                   )}
                 </div>
-                <div className="font-mono text-xs font-medium text-white tabular-nums">
+                <div className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
                   {formatMoneyAmount(complianceMeta.inputSum, complianceMeta.detectedCurrencies)} →{' '}
                   {formatMoneyAmount(complianceMeta.outputSum, complianceMeta.detectedCurrencies)}
                 </div>
                 <div
                   className={`font-mono text-[11px] tabular-nums ${
                     Math.abs(complianceMeta.reconciledVariance) > 0.005
-                      ? 'text-[#F4DA8C] font-medium'
-                      : 'text-emerald-400'
+                      ? 'text-blue-700 font-semibold'
+                      : 'text-emerald-700 font-semibold'
                   }`}
                 >
                   Net delta: {complianceMeta.reconciledVariance >= 0 ? '+' : ''}
@@ -460,13 +468,13 @@ export function AnomalyCards({
               </>
             ) : (
               <>
-                <div className="text-[11px] font-medium text-[#BFA9D1]">
+                <div className="text-[11px] font-medium text-slate-500">
                   Dataset Schema Profile
                 </div>
-                <div className="font-mono text-xs font-medium text-white tabular-nums">
+                <div className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
                   {job.cleanedHeaders.length} Columns · Non-Financial
                 </div>
-                <div className="text-[11px] text-[#9F84B8]">
+                <div className="text-[11px] text-slate-500">
                   Categorical &amp; operational fields only
                 </div>
               </>
@@ -476,22 +484,24 @@ export function AnomalyCards({
       </div>
 
       {/* Executive Summary & Anomaly Audit List */}
-      <div className="rounded-xl border border-[#4E216B] bg-[#220833]/95 overflow-hidden shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#461B63] px-5 py-4">
+      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div className="space-y-1 min-w-0">
-            <div className="flex items-center gap-2 text-xs text-[#BFA9D1]">
-              <span className="font-semibold text-white text-sm">
+            <div className="flex items-center gap-2 text-xs text-slate-500">
+              <span className="font-semibold text-slate-900 text-sm">
                 Executive Anomaly Log
               </span>
               <span aria-hidden="true">·</span>
-              <span className="capitalize text-[#E6C875]">{job.documentCategory.replace('_', ' ')}</span>
+              <span className="capitalize font-medium text-blue-700">
+                {job.documentCategory.replace('_', ' ')}
+              </span>
             </div>
-            <p className="text-xs leading-relaxed text-[#C8B3D8] max-w-3xl">
+            <p className="text-xs leading-relaxed text-slate-600 max-w-3xl">
               {job.executiveSummary.replace(/#DIV\/O!/gi, '#DIV/0!')}
             </p>
           </div>
 
-          <div className="flex items-center gap-1 rounded-lg border border-[#461B63] bg-[#1A0529] p-1 self-start sm:self-center shrink-0">
+          <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1 self-start sm:self-center shrink-0">
             {(
               [
                 { id: 'all', label: `All (${job.anomalies.length})` },
@@ -504,10 +514,10 @@ export function AnomalyCards({
                 key={tab.id}
                 type="button"
                 onClick={() => setSeverityFilter(tab.id)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   severityFilter === tab.id
-                    ? 'bg-[#3C1457] text-[#F4DA8C] border border-[#D9B65B]/40 shadow-xs'
-                    : 'text-[#C8B3D8] hover:text-white border border-transparent'
+                    ? 'bg-white text-slate-900 border border-slate-200 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 border border-transparent'
                 }`}
               >
                 {tab.label}
@@ -517,11 +527,11 @@ export function AnomalyCards({
         </div>
 
         {filteredAnomalies.length === 0 ? (
-          <div className="px-5 py-8 text-center text-sm text-[#BFA9D1]">
+          <div className="px-5 py-8 text-center text-sm text-slate-500">
             No anomalies match the selected filter.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:gap-px bg-[#461B63]">
+          <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:gap-px bg-slate-200">
             {filteredAnomalies.map((anom) => {
               const isCritical = anom.severity === 'critical';
               const isWarning = anom.severity === 'warning';
@@ -529,66 +539,96 @@ export function AnomalyCards({
               const safeExplanation = anom.explanation.replace(/#DIV\/O!/gi, '#DIV/0!');
               const safeRaw = (anom.rawValue || '(empty)').replace(/#DIV\/O!/gi, '#DIV/0!');
               const safeFixed = (anom.suggestedOrFixedValue || '(empty)').replace(/#DIV\/O!/gi, '#DIV/0!');
+              const rowMatch = anom.location.match(/\brow\s*(\d+)\b/i);
+              const targetRowIdx =
+                rowMatch && Number(rowMatch[1]) >= 1 && Number(rowMatch[1]) <= job.cleanedRows.length
+                  ? Number(rowMatch[1]) - 1
+                  : null;
               return (
                 <div
                   key={anom.id}
-                  className={`p-4 space-y-2 ${
+                  onClick={
+                    targetRowIdx !== null && onSelectAnomalyRow
+                      ? () => onSelectAnomalyRow(targetRowIdx)
+                      : undefined
+                  }
+                  className={`p-4 space-y-2 transition-colors ${
                     isCritical
-                      ? 'bg-[#2C0936]'
+                      ? 'bg-rose-50/35'
                       : isWarning
-                      ? 'bg-[#290B3A]'
-                      : 'bg-[#210732]'
+                      ? 'bg-amber-50/35'
+                      : 'bg-white'
+                  } ${
+                    targetRowIdx !== null && onSelectAnomalyRow
+                      ? 'cursor-pointer hover:bg-slate-50'
+                      : ''
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-2 min-w-0">
                       {isCritical ? (
-                        <span className="flex items-center gap-1 font-semibold text-rose-400 whitespace-nowrap shrink-0">
+                        <span className="flex items-center gap-1 font-semibold text-rose-600 whitespace-nowrap shrink-0">
                           <AlertCircle className="h-3.5 w-3.5" />
                           <span>Critical</span>
                         </span>
                       ) : isWarning ? (
-                        <span className="flex items-center gap-1 font-semibold text-[#F5C451] whitespace-nowrap shrink-0">
+                        <span className="flex items-center gap-1 font-semibold text-amber-700 whitespace-nowrap shrink-0">
                           <AlertTriangle className="h-3.5 w-3.5" />
                           <span>Warning</span>
                         </span>
                       ) : (
-                        <span className="flex items-center gap-1 font-semibold text-emerald-400 whitespace-nowrap shrink-0">
+                        <span className="flex items-center gap-1 font-semibold text-emerald-700 whitespace-nowrap shrink-0">
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           <span>Auto-Fixed</span>
                         </span>
                       )}
-                      <span className="text-[#6A388C]" aria-hidden="true">
+                      <span className="text-slate-300" aria-hidden="true">
                         ·
                       </span>
-                      <span className="font-medium text-white truncate">
+                      <span className="font-semibold text-slate-900 truncate">
                         {safeCategory}
                       </span>
                     </div>
 
-                    <span className="font-mono text-[11px] text-[#BFA9D1] whitespace-nowrap shrink-0">
-                      {anom.location}
-                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                        {anom.location}
+                      </span>
+                      {targetRowIdx !== null && onSelectAnomalyRow && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectAnomalyRow(targetRowIdx);
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 hover:bg-blue-100 transition-colors whitespace-nowrap cursor-pointer"
+                          title={`Jump to Row ${targetRowIdx + 1} in the audit table`}
+                        >
+                          <Crosshair className="h-2.5 w-2.5 shrink-0" />
+                          <span>Locate</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
 
-                  <p className="text-xs leading-relaxed text-[#C8B3D8]">
+                  <p className="text-xs leading-relaxed text-slate-600">
                     {safeExplanation}
                   </p>
 
                   <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-[11px]">
-                    <span className="rounded bg-[#160422] border border-[#461B63] px-2 py-0.5 text-[#BFA9D1] line-through">
+                    <span className="rounded bg-slate-100 border border-slate-200 px-2 py-0.5 text-slate-500 line-through">
                       {safeRaw}
                     </span>
-                    <span className="text-[#9B80B3]" aria-hidden="true">
+                    <span className="text-slate-400" aria-hidden="true">
                       →
                     </span>
                     <span
                       className={`rounded px-2 py-0.5 font-semibold ${
                         isCritical
-                          ? 'bg-rose-500/20 text-rose-300 border border-rose-400/30'
+                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
                           : isWarning
-                          ? 'bg-amber-400/15 text-[#F5C451] border border-amber-400/30'
-                          : 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30'
+                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                          : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                       }`}
                     >
                       {safeFixed}
