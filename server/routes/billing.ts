@@ -52,7 +52,7 @@ function getLivePaddleConfig(): LivePaddleConfigStatus {
     ''
   ).trim();
   const webhookSecret =
-    isConfiguredValue(rawWebhookSecret) && /^(?:pdl_)?ntfset_[a-zA-Z0-9_]+$/.test(rawWebhookSecret)
+    isConfiguredValue(rawWebhookSecret) && /^(?:pdl_)?ntfset_\S{8,}$/.test(rawWebhookSecret)
       ? rawWebhookSecret
       : null;
 
@@ -65,7 +65,7 @@ function getLivePaddleConfig(): LivePaddleConfigStatus {
   const clientToken =
     isConfiguredValue(rawClientToken) &&
     !clientTokenIsSandbox &&
-    /^live_[a-zA-Z0-9]{20,}$/.test(rawClientToken)
+    /^live_[a-zA-Z0-9_-]{20,}$/.test(rawClientToken)
       ? rawClientToken
       : null;
 
@@ -75,7 +75,7 @@ function getLivePaddleConfig(): LivePaddleConfigStatus {
     ''
   ).trim();
   const proPriceId =
-    isConfiguredValue(rawProPrice) && /^pri_[a-z0-9]{20,}$/.test(rawProPrice)
+    isConfiguredValue(rawProPrice) && /^pri_[a-zA-Z0-9]{16,}$/.test(rawProPrice)
       ? rawProPrice
       : null;
 
@@ -85,7 +85,7 @@ function getLivePaddleConfig(): LivePaddleConfigStatus {
     ''
   ).trim();
   const tokenPackPriceId =
-    isConfiguredValue(rawTokenPackPrice) && /^pri_[a-z0-9]{20,}$/.test(rawTokenPackPrice)
+    isConfiguredValue(rawTokenPackPrice) && /^pri_[a-zA-Z0-9]{16,}$/.test(rawTokenPackPrice)
       ? rawTokenPackPrice
       : null;
 
