@@ -44,8 +44,8 @@ export function BillingWebhooksView({
 
   const webhookUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}/api/billing/webhook/paddle`
-      : '/api/billing/webhook/paddle';
+      ? `${window.location.origin}/api/billing/webhook`
+      : '/api/billing/webhook';
 
   const loadBillingData = async (syncQuota = false) => {
     setRefreshing(true);
@@ -91,8 +91,8 @@ export function BillingWebhooksView({
           ok: config.checks.apiKey.configured,
         },
         {
-          key: 'PADDLE_WEBHOOK_SECRET_KEY',
-          desc: 'Live Webhook Signing Secret (pdl_ntfset_...)',
+          key: 'PADDLE_WEBHOOK_SECRET',
+          desc: 'Live Webhook Signing Secret (ntfset_... or pdl_ntfset_...)',
           ok: config.checks.webhookSecret.configured,
         },
         {

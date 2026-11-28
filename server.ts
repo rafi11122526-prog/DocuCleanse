@@ -50,6 +50,7 @@ async function startServer() {
   const app = express();
 
   // Paddle and Stripe webhooks require raw request bytes for HMAC SHA-256 signature verification
+  app.use('/api/billing/webhook', express.raw({ type: 'application/json', limit: '2mb' }));
   app.use('/api/billing/webhook/paddle', express.raw({ type: 'application/json', limit: '2mb' }));
   app.use('/api/billing/webhook/stripe', express.raw({ type: 'application/json', limit: '2mb' }));
 

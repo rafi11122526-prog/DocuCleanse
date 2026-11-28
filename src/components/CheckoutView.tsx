@@ -340,8 +340,8 @@ export function CheckoutView({
                       ok: billingConfig.checks.apiKey.configured,
                     },
                     {
-                      label: 'PADDLE_WEBHOOK_SECRET_KEY',
-                      hint: 'Live webhook secret starting with pdl_ntfset_',
+                      label: 'PADDLE_WEBHOOK_SECRET',
+                      hint: 'Live webhook secret starting with ntfset_ or pdl_ntfset_',
                       ok: billingConfig.checks.webhookSecret.configured,
                     },
                     {
@@ -385,7 +385,7 @@ export function CheckoutView({
                 <p className="text-[11px] leading-relaxed text-slate-600">
                   Also approve your live domain in Paddle Live → Checkout → Website Approval and point your Live Webhook to{' '}
                   <span className="font-mono font-semibold text-blue-700">
-                    {window.location.origin}/api/billing/webhook/paddle
+                    {window.location.origin}/api/billing/webhook
                   </span>
                   .
                 </p>

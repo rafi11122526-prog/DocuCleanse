@@ -46,9 +46,13 @@ function getLivePaddleConfig(): LivePaddleConfigStatus {
       ? rawApiKey
       : null;
 
-  const rawWebhookSecret = (process.env.PADDLE_WEBHOOK_SECRET_KEY || '').trim();
+  const rawWebhookSecret = (
+    process.env.PADDLE_WEBHOOK_SECRET ||
+    process.env.PADDLE_WEBHOOK_SECRET_KEY ||
+    ''
+  ).trim();
   const webhookSecret =
-    isConfiguredValue(rawWebhookSecret) && rawWebhookSecret.startsWith('pdl_ntfset_')
+    isConfiguredValue(rawWebhookSecret) && /^(?:pdl_)?ntfset_[a-zA-Z0-9_]+$/.test(rawWebhookSecret)
       ? rawWebhookSecret
       : null;
 
@@ -94,7 +98,9 @@ function getLivePaddleConfig(): LivePaddleConfigStatus {
     );
   }
   if (!webhookSecret) {
-    missingConfig.push('PADDLE_WEBHOOK_SECRET_KEY (Live Notification secret starting with pdl_ntfset_)');
+    missingConfig.push(
+      'PADDLE_WEBHOOK_SECRET (Live Notification secret starting with pdl_ntfset_ or ntfset_)'
+    );
   }
   if (!clientToken) {
     missingConfig.push(
@@ -130,26 +136,31 @@ function getLivePaddleConfig(): LivePaddleConfigStatus {
 }
 
 /**
- * Verifies Paddle Billing `paddle-signature` header (`ts=<unix>;h1=<hmac_sha256_hex>`)
- * using HMAC SHA-256 over `${ts}:${rawBody}` with PADDLE_WEBHOOK_SECRET_KEY.
+ * Verifies Paddle Billing `Paddle-Signature` header (`ts=<unix>;h1=<hmac_sha256_hex>`)
+ * using HMAC SHA-256 over `${ts}:${rawBody}` with PADDLE_WEBHOOK_SECRET.
+ * Supports multiple `h1` signatures during Paddle secret rotation and enforces a 5-minute replay window.
  */
 function verifyPaddleSignature(
   rawBody: string,
   signatureHeader: string | undefined,
   secretKey: string
 ): boolean {
-  if (!signatureHeader) return false;
+  if (!signatureHeader || !secretKey) return false;
 
-  const parts = Object.fromEntries(
-    signatureHeader.split(';').map((segment) => {
-      const [k, ...rest] = segment.trim().split('=');
-      return [k, rest.join('=')];
-    })
-  );
+  let ts: string | null = null;
+  const h1Signatures: string[] = [];
 
-  const ts = parts.ts;
-  const h1 = parts.h1;
-  if (!ts || !h1 || !/^[a-f0-9]{64}$/i.test(h1)) return false;
+  for (const segment of signatureHeader.split(';')) {
+    const [k, ...rest] = segment.trim().split('=');
+    const val = rest.join('=').trim();
+    if (k === 'ts' && val) {
+      ts = val;
+    } else if (k === 'h1' && /^[a-f0-9]{64}$/i.test(val)) {
+      h1Signatures.push(val);
+    }
+  }
+
+  if (!ts || h1Signatures.length === 0) return false;
 
   const tsNum = Number(ts);
   if (!Number.isFinite(tsNum) || Math.abs(Math.floor(Date.now() / 1000) - tsNum) > 300) {
@@ -163,10 +174,10 @@ function verifyPaddleSignature(
     .digest('hex');
 
   const expectedBuf = Buffer.from(expectedHex, 'hex');
-  const receivedBuf = Buffer.from(h1, 'hex');
-  if (expectedBuf.length !== receivedBuf.length) return false;
-
-  return crypto.timingSafeEqual(expectedBuf, receivedBuf);
+  return h1Signatures.some((sig) => {
+    const receivedBuf = Buffer.from(sig, 'hex');
+    return expectedBuf.length === receivedBuf.length && crypto.timingSafeEqual(expectedBuf, receivedBuf);
+  });
 }
 
 function resolveCheckoutUrl(req: express.Request): string | undefined {
@@ -209,7 +220,7 @@ billingRouter.get('/config', (_req, res) => {
     clientToken: cfg.clientToken,
     proPriceId: cfg.proPriceId,
     tokenPackPriceId: cfg.tokenPackPriceId,
-    webhookPath: '/api/billing/webhook/paddle',
+    webhookPath: '/api/billing/webhook',
     checks: {
       apiKey: {
         configured: Boolean(cfg.apiKey),
@@ -605,20 +616,24 @@ billingRouter.post('/sandbox-complete', (_req, res) => {
 /**
  * Paddle Billing LIVE Webhook Handler
  * Receives express.raw({ type: 'application/json' }) from server.ts.
- * STRICT FAIL-CLOSED: Requires configured PADDLE_WEBHOOK_SECRET_KEY & valid HMAC SHA-256 signature.
+ * STRICT FAIL-CLOSED: Requires configured PADDLE_WEBHOOK_SECRET & valid HMAC SHA-256 signature.
  */
-billingRouter.post('/webhook/paddle', (req, res) => {
-  const rawBody = Buffer.isBuffer(req.body)
-    ? req.body.toString('utf8')
-    : typeof req.body === 'string'
-    ? req.body
-    : JSON.stringify(req.body ?? {});
+function handlePaddleWebhook(req: express.Request, res: express.Response): void {
+  if (!Buffer.isBuffer(req.body) && typeof req.body !== 'string') {
+    res.status(400).json({
+      error: 'RAW_BODY_REQUIRED',
+      message: 'Webhook signature verification requires the raw JSON request body.',
+    });
+    return;
+  }
+
+  const rawBody = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : req.body;
 
   const cfg = getLivePaddleConfig();
   if (!cfg.webhookSecret) {
     res.status(503).json({
       error: 'PADDLE_WEBHOOK_SECRET_NOT_CONFIGURED',
-      message: 'Live Paddle webhook secret (PADDLE_WEBHOOK_SECRET_KEY) is not configured on the server.',
+      message: 'Live Paddle webhook secret (PADDLE_WEBHOOK_SECRET) is not configured on the server.',
     });
     return;
   }
@@ -662,10 +677,25 @@ billingRouter.post('/webhook/paddle', (req, res) => {
     .map((item) => item.price?.id)
     .filter((id): id is string => Boolean(id));
 
+  const matchedProPrice = Boolean(cfg.proPriceId && itemPriceIds.includes(cfg.proPriceId));
+  const matchedTokenPackPrice = Boolean(
+    cfg.tokenPackPriceId && itemPriceIds.includes(cfg.tokenPackPriceId)
+  );
   const requestedPlan = custom?.plan || custom?.tier;
-  const isTokenPack =
-    (cfg.tokenPackPriceId && itemPriceIds.includes(cfg.tokenPackPriceId)) ||
-    requestedPlan === 'token_pack';
+
+  // Authoritatively prefer configured Paddle Price IDs over client-provided custom_data
+  let resolvedTransactionTier: 'pro' | 'token_pack' | null = null;
+  if (matchedTokenPackPrice) {
+    resolvedTransactionTier = 'token_pack';
+  } else if (matchedProPrice) {
+    resolvedTransactionTier = 'pro';
+  } else if (!cfg.proPriceId && !cfg.tokenPackPriceId) {
+    resolvedTransactionTier = requestedPlan === 'token_pack' ? 'token_pack' : 'pro';
+  } else if (itemPriceIds.length === 0) {
+    resolvedTransactionTier = requestedPlan === 'token_pack' ? 'token_pack' : 'pro';
+  }
+
+  const isTokenPack = resolvedTransactionTier === 'token_pack';
 
   const rawTotal = event?.data?.details?.totals?.total;
   const parsedTotal =
@@ -684,6 +714,19 @@ billingRouter.post('/webhook/paddle', (req, res) => {
     (eventType === 'subscription.updated' &&
       ['active', 'trialing'].includes(String(event?.data?.status || '').toLowerCase()))
   ) {
+    if (cfg.proPriceId && itemPriceIds.length > 0 && !matchedProPrice) {
+      recordBillingAuditEvent({
+        userId,
+        provider: 'paddle',
+        eventType,
+        planGranted: 'audit_only_unmatched_price',
+        amountCents: 0,
+        payload: { ...event, mode: 'live_verified_webhook' },
+      });
+      res.json({ received: true, provider: 'paddle', ignored: true, reason: 'unmatched_price_id' });
+      return;
+    }
+
     const { quota, alreadyProcessed } = applyBillingUpgrade({
       userId,
       provider: 'paddle',
@@ -704,13 +747,25 @@ billingRouter.post('/webhook/paddle', (req, res) => {
   }
 
   if (eventType === 'transaction.completed' || eventType === 'transaction.paid') {
-    const tier: 'pro' | 'token_pack' = isTokenPack ? 'token_pack' : 'pro';
+    if (!resolvedTransactionTier) {
+      recordBillingAuditEvent({
+        userId,
+        provider: 'paddle',
+        eventType,
+        planGranted: 'audit_only_unmatched_price',
+        amountCents: 0,
+        payload: { ...event, mode: 'live_verified_webhook' },
+      });
+      res.json({ received: true, provider: 'paddle', ignored: true, reason: 'unmatched_price_id' });
+      return;
+    }
+
     const { quota, alreadyProcessed } = applyBillingUpgrade({
       userId,
       provider: 'paddle',
       eventType,
-      tier,
-      tokensToAdd: tier === 'token_pack' ? Number(custom?.tokensToAdd) || 15 : 0,
+      tier: resolvedTransactionTier,
+      tokensToAdd: resolvedTransactionTier === 'token_pack' ? 15 : 0,
       amountCents: parsedTotal,
       externalEventId: event?.data?.id ? `live_txn_${event.data.id}` : externalEventId,
       payload: { ...event, mode: 'live_verified_webhook' },
@@ -750,7 +805,10 @@ billingRouter.post('/webhook/paddle', (req, res) => {
   });
 
   res.json({ received: true, provider: 'paddle', ignored: true, eventType });
-});
+}
+
+billingRouter.post('/webhook', handlePaddleWebhook);
+billingRouter.post('/webhook/paddle', handlePaddleWebhook);
 
 /**
  * Stripe Webhook endpoint (fail closed unless STRIPE_WEBHOOK_SECRET is configured)
