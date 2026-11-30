@@ -82,7 +82,7 @@ export function checkCleanQuota(req: GuardedRequest, res: Response, next: NextFu
       error: 'MONTHLY_LIMIT_REACHED',
       code: 'MONTHLY_LIMIT_REACHED',
       requiredPlan: 'pro',
-      message: `Free tier monthly limit reached (${quota.freeCleansUsedThisMonth}/${FREE_MONTHLY_CLEAN_LIMIT} cleans used in ${quota.billingCycleMonth}). Upgrade to Pro ($40/mo) to continue.`,
+      message: `Free tier monthly limit reached (${quota.freeCleansUsedThisMonth}/${FREE_MONTHLY_CLEAN_LIMIT} cleans used in ${quota.billingCycleMonth}). Upgrade to Pro ($29/mo) to continue.`,
       upgradeRequired: true,
       quota,
     });
@@ -112,7 +112,7 @@ export function enforceRowLimit(
         error: 'ROW_LIMIT_EXCEEDED',
         code: 'ROW_LIMIT_EXCEEDED',
         requiredPlan: 'pro',
-        message: `Upgrade to Pro ($40/mo) to process ledgers over ${FREE_MAX_ROWS_PER_FILE} rows. This file contains ${rowCount} rows.`,
+        message: `Upgrade to Pro ($29/mo) to process ledgers over ${FREE_MAX_ROWS_PER_FILE} rows. This file contains ${rowCount} rows.`,
         upgradeRequired: true,
         rowCount,
         quota,
@@ -152,8 +152,8 @@ export function requireProExport(req: GuardedRequest, res: Response, next: NextF
       requiredPlan: 'pro',
       message:
         format === 'xlsx'
-          ? 'Upgrade to Pro ($40/mo) to export multi-tab Executive XLSX workbooks.'
-          : 'Upgrade to Pro ($40/mo) to export Pre-Audit Processing Report PDFs.',
+          ? 'Upgrade to Pro ($29/mo) to export multi-tab Executive XLSX workbooks.'
+          : 'Upgrade to Pro ($29/mo) to export Pre-Audit Processing Report PDFs.',
       upgradeRequired: true,
       format,
       quota,

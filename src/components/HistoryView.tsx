@@ -197,7 +197,7 @@ export function HistoryView({
                           type="button"
                           onClick={() => onExport(job.id, 'xlsx')}
                           className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 whitespace-nowrap shrink-0 cursor-pointer"
-                          title={isPro ? 'Export XLSX workbook' : 'Upgrade to Pro ($40/mo) to export XLSX'}
+                          title={isPro ? 'Export XLSX workbook' : 'Upgrade to Pro ($29/mo) to export XLSX'}
                         >
                           {isPro ? (
                             <FileSpreadsheet className="h-3 w-3 text-emerald-600" />
@@ -210,7 +210,7 @@ export function HistoryView({
                           type="button"
                           onClick={() => onExport(job.id, 'pdf')}
                           className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 whitespace-nowrap shrink-0 cursor-pointer"
-                          title={isPro ? 'Export Pre-Audit PDF' : 'Upgrade to Pro ($40/mo) to export Pre-Audit PDF'}
+                          title={isPro ? 'Export Pre-Audit PDF' : 'Upgrade to Pro ($29/mo) to export Pre-Audit PDF'}
                         >
                           {isPro ? (
                             <FileText className="h-3 w-3 text-blue-600" />

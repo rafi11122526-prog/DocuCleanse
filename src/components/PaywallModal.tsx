@@ -18,6 +18,8 @@ interface PaywallModalProps {
   onUpgradeComplete: (quota: QuotaSnapshot, message: string) => void;
 }
 
+const PUBLIC_PADDLE_LIVE_CLIENT_TOKEN = 'live_34e16e01b14989e1468f5467513';
+
 const BASIC_FEATURES = [
   'Up to 50 rows per file (3 cleans / month)',
   'Basic formula inspection',
@@ -94,10 +96,15 @@ export function PaywallModal({
     if (paddleRef.current) return paddleRef.current;
 
     const cfg = billingConfigRef.current || (await loadConfig());
-    const envClientToken = String(import.meta.env.VITE_PADDLE_CLIENT_TOKEN || '').trim();
+    const envClientToken = String(import.meta.env.VITE_PADDLE_CLIENT_TOKEN || '')
+      .trim()
+      .replace(/^['"‘’“”]+|['"‘’“”]+$/g, '')
+      .trim();
     const liveToken =
       cfg?.clientToken ||
-      (/^live_[a-zA-Z0-9]{20,}$/.test(envClientToken) ? envClientToken : null);
+      (/^live_[a-zA-Z0-9_-]{20,}$/.test(envClientToken)
+        ? envClientToken
+        : PUBLIC_PADDLE_LIVE_CLIENT_TOKEN);
 
     if (!liveToken) {
       return null;
@@ -346,10 +353,10 @@ export function PaywallModal({
 
             <div className="mt-6 flex flex-wrap items-baseline gap-2">
               <span className="text-lg font-medium text-slate-400 line-through tabular-nums">
-                $50.00
+                $49.00
               </span>
               <span className="text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
-                $40.00
+                $29.00
               </span>
               <span className="text-sm font-medium text-slate-500">/ month</span>
             </div>
@@ -415,7 +422,11 @@ export function PaywallModal({
         <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4 text-xs text-slate-500">
           <span>Live Production Checkout • Real-time VAT &amp; digital receipt issued by Paddle</span>
           <span className="font-semibold text-emerald-700">
-            {billingConfig?.isConfigured ? 'Paddle Live Connected' : 'Awaiting Live Paddle Secrets'}
+            {billingConfig?.isConfigured
+              ? 'Paddle Live Connected'
+              : billingConfig?.checkoutReady
+              ? 'Paddle Live Checkout Ready'
+              : 'Connecting to Paddle Live'}
           </span>
         </div>
       </div>

@@ -151,7 +151,7 @@ export function Sidebar({
               className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg border border-amber-400/40 bg-gradient-to-r from-violet-900 to-indigo-950 hover:from-violet-800 hover:to-indigo-900 px-3 py-2.5 text-xs font-semibold text-amber-300 shadow-sm transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Crown className="h-3.5 w-3.5 text-amber-300 shrink-0" />
-              <span>Upgrade to Pro ($40/mo)</span>
+              <span>Upgrade to Pro ($29/mo)</span>
             </button>
           )}
         </div>

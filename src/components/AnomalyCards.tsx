@@ -344,7 +344,7 @@ export function AnomalyCards({
                 title={
                   isPro
                     ? 'Download Pre-Audit Processing Report PDF'
-                    : 'Locked on Free tier — Upgrade to Pro ($40/mo) to download Pre-Audit PDF reports'
+                    : 'Locked on Free tier — Upgrade to Pro ($29/mo) to download Pre-Audit PDF reports'
                 }
               >
                 {isPro ? (

@@ -193,7 +193,7 @@ export function UploadDropzone({
             onClick={() => {
               if (!isPro) {
                 onRequireProUpgrade(
-                  'Upgrade to Pro ($40/mo) to process ledgers over 50 rows.',
+                  'Upgrade to Pro ($29/mo) to process ledgers over 50 rows.',
                   'ROW_LIMIT_EXCEEDED'
                 );
                 return;
@@ -204,7 +204,7 @@ export function UploadDropzone({
             title={
               isPro
                 ? 'Load 65-row institutional ledger sample'
-                : 'Locked on Free tier — Upgrade to Pro ($40/mo) to process ledgers over 50 rows'
+                : 'Locked on Free tier — Upgrade to Pro ($29/mo) to process ledgers over 50 rows'
             }
           >
             <Lock

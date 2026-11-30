@@ -125,7 +125,7 @@ export default function App() {
       if (estimatedDataRows > maxFreeRows) {
         setPaywall({
           open: true,
-          reason: `Upgrade to Pro ($40/mo) to process ledgers over ${maxFreeRows} rows. "${file.name}" contains ${estimatedDataRows} rows.`,
+          reason: `Upgrade to Pro ($29/mo) to process ledgers over ${maxFreeRows} rows. "${file.name}" contains ${estimatedDataRows} rows.`,
           code: 'ROW_LIMIT_EXCEEDED',
         });
         return;
@@ -184,7 +184,7 @@ export default function App() {
     if (sample === 'oversized' && !isPro) {
       setPaywall({
         open: true,
-        reason: 'Upgrade to Pro ($40/mo) to process ledgers over 50 rows.',
+        reason: 'Upgrade to Pro ($29/mo) to process ledgers over 50 rows.',
         code: 'ROW_LIMIT_EXCEEDED',
       });
       return;
@@ -216,8 +216,8 @@ export default function App() {
         open: true,
         reason:
           format === 'xlsx'
-            ? 'Upgrade to Pro ($40/mo) to export multi-tab Executive XLSX workbooks.'
-            : 'Upgrade to Pro ($40/mo) to export Pre-Audit Processing Report PDFs.',
+            ? 'Upgrade to Pro ($29/mo) to export multi-tab Executive XLSX workbooks.'
+            : 'Upgrade to Pro ($29/mo) to export Pre-Audit Processing Report PDFs.',
         code: 'PRO_EXPORT_LOCKED',
       });
       return;
@@ -237,7 +237,7 @@ export default function App() {
       setPaywall({
         open: true,
         reason:
-          'You have reached your Free tier monthly limit. Upgrade to Pro ($40/mo) to continue exporting.',
+          'You have reached your Free tier monthly limit. Upgrade to Pro ($29/mo) to continue exporting.',
         code: 'EXPORT_LIMIT_REACHED',
       });
       return;

@@ -736,7 +736,7 @@ async function runFallbackClean(file: File): Promise<{ job: CleanJob; quota: Quo
         error: 'ROW_LIMIT_EXCEEDED',
         code: 'ROW_LIMIT_EXCEEDED',
         requiredPlan: 'pro',
-        message: `Upgrade to Pro ($40/mo) to process ledgers over ${quota.freeRowLimit} rows. This file contains ${dataRows.length} rows.`,
+        message: `Upgrade to Pro ($29/mo) to process ledgers over ${quota.freeRowLimit} rows. This file contains ${dataRows.length} rows.`,
         upgradeRequired: true,
         quota,
       });
@@ -1458,8 +1458,8 @@ export async function downloadExportFile(
         requiredPlan: 'pro',
         message:
           format === 'xlsx'
-            ? 'Upgrade to Pro ($40/mo) to export multi-tab Executive XLSX workbooks.'
-            : 'Upgrade to Pro ($40/mo) to export Pre-Audit Processing Report PDFs.',
+            ? 'Upgrade to Pro ($29/mo) to export multi-tab Executive XLSX workbooks.'
+            : 'Upgrade to Pro ($29/mo) to export Pre-Audit Processing Report PDFs.',
         upgradeRequired: true,
         quota,
       });

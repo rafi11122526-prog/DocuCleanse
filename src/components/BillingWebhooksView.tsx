@@ -42,10 +42,7 @@ export function BillingWebhooksView({
   const [refreshing, setRefreshing] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  const webhookUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/api/billing/webhook`
-      : '/api/billing/webhook';
+  const webhookUrl = 'https://docucleans.com/api/billing/webhook';
 
   const loadBillingData = async (syncQuota = false) => {
     setRefreshing(true);
@@ -104,7 +101,7 @@ export function BillingWebhooksView({
         },
         {
           key: 'VITE_PADDLE_PRO_PRICE_ID',
-          desc: 'Live Pro Subscription Price ID ($40/mo · pri_...)',
+          desc: 'Live Pro Subscription Price ID ($29/mo · pri_...)',
           ok: config.checks.proPriceId.configured,
         },
         {
@@ -178,7 +175,7 @@ export function BillingWebhooksView({
               <td className="py-3 px-5 font-semibold text-slate-900">Pricing</td>
               <td className="py-3 px-5 font-mono tabular-nums text-slate-600">$0 / month</td>
               <td className="py-3 px-5 font-mono tabular-nums text-slate-600">$5 one-time (15 cleans)</td>
-              <td className="py-3 px-5 font-mono tabular-nums font-bold text-blue-700">$40 / month</td>
+              <td className="py-3 px-5 font-mono tabular-nums font-bold text-blue-700">$29 / month</td>
             </tr>
             <tr>
               <td className="py-3 px-5 font-semibold text-slate-900">Monthly Clean Quota</td>
@@ -277,10 +274,10 @@ export function BillingWebhooksView({
                   {item.ok ? (
                     <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold shrink-0">
                       <CheckCircle2 className="h-4 w-4" />
-                      Set
+                      Ready
                     </span>
                   ) : (
-                    <span className="text-amber-700 font-semibold shrink-0">Missing</span>
+                    <span className="text-amber-700 font-semibold shrink-0">Required</span>
                   )}
                 </li>
               ))}

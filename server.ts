@@ -62,6 +62,7 @@ async function startServer() {
       const parsed = new URL(origin);
       const host = parsed.hostname.toLowerCase();
       if (host === 'localhost' || host === '127.0.0.1') return true;
+      if (host === 'docucleans.com' || host === 'www.docucleans.com') return true;
       if (reqHost && parsed.host.toLowerCase() === reqHost.toLowerCase()) return true;
       if (host.endsWith('.run.app') || host.endsWith('.aistudio.google.com')) return true;
       if (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL') {

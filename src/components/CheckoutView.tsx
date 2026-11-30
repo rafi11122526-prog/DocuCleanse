@@ -33,6 +33,17 @@ const CHECKOUT_FEATURES = [
   'Ephemeral RAM Privacy Shield (GDPR ready)',
 ] as const;
 
+const PRODUCTION_BASE_URL = 'https://docucleans.com';
+const PUBLIC_PADDLE_LIVE_PRO_PRICE_ID = 'pri_01m8p6f54j4ffx47m8sprx9nnb';
+const PUBLIC_PADDLE_LIVE_TOKEN_PACK_PRICE_ID = 'pri_01m8p6srwrqrmwqsqv3n4tmjxw';
+
+function cleanClientEnv(value: unknown): string {
+  return String(value || '')
+    .trim()
+    .replace(/^['"‘’“”]+|['"‘’“”]+$/g, '')
+    .trim();
+}
+
 export function CheckoutView({
   plan,
   userId,
@@ -49,22 +60,25 @@ export function CheckoutView({
   const [retryCounter, setRetryCounter] = useState(0);
   const paddleInstanceRef = useRef<Paddle | null>(null);
 
+  const envProPriceId = cleanClientEnv(import.meta.env.VITE_PADDLE_PRO_PRICE_ID);
+  const envTokenPackPriceId = cleanClientEnv(import.meta.env.VITE_PADDLE_TOKEN_PACK_PRICE_ID);
+
   const selectedPriceId =
     plan === 'pro'
-      ? billingConfig?.proPriceId || null
-      : billingConfig?.tokenPackPriceId || null;
-  const isPlanReady = Boolean(
-    billingConfig?.checkoutReady && billingConfig?.clientToken && selectedPriceId
-  );
+      ? billingConfig?.proPriceId ||
+        (/^pri_[a-zA-Z0-9]{16,}$/.test(envProPriceId)
+          ? envProPriceId
+          : PUBLIC_PADDLE_LIVE_PRO_PRICE_ID)
+      : billingConfig?.tokenPackPriceId ||
+        (/^pri_[a-zA-Z0-9]{16,}$/.test(envTokenPackPriceId)
+          ? envTokenPackPriceId
+          : PUBLIC_PADDLE_LIVE_TOKEN_PACK_PRICE_ID);
+
+  const isPlanReady = Boolean(selectedPriceId);
 
   useEffect(() => {
     let cancelled = false;
     setLocalError(null);
-
-    if (!billingConfig) {
-      setInitializingFrame(true);
-      return;
-    }
 
     if (!isPlanReady || !selectedPriceId) {
       setInitializingFrame(false);
@@ -75,11 +89,19 @@ export function CheckoutView({
 
     const mountLiveInlineCheckout = async () => {
       try {
-        // 1. Create a server-verified LIVE Paddle transaction bound to userId & plan
-        const session = await createCheckoutSession({ plan, provider: 'paddle' });
-        if (cancelled) return;
+        // 1. When server PADDLE_API_KEY is configured, pre-create a server-verified LIVE transaction
+        let serverTransactionId: string | undefined;
+        if (billingConfig?.checks.apiKey.configured) {
+          try {
+            const session = await createCheckoutSession({ plan, provider: 'paddle' });
+            if (cancelled) return;
+            serverTransactionId = session.transactionId;
+          } catch {
+            // Fall through cleanly to direct live Paddle.js items checkout
+          }
+        }
 
-        // 2. Initialize Paddle.js strictly in production environment
+        // 2. Initialize Paddle.js strictly in production environment with live client token
         const instance = await ensurePaddleInstance();
         if (cancelled) return;
         if (!instance) {
@@ -104,12 +126,12 @@ export function CheckoutView({
           frameStyle:
             'width: 100%; min-width: 312px; background-color: transparent; border: none;',
           variant: 'one-page' as const,
-          successUrl: window.location.origin + '/welcome',
+          successUrl: PRODUCTION_BASE_URL,
         };
 
-        if (session.transactionId) {
+        if (serverTransactionId) {
           instance.Checkout.open({
-            transactionId: session.transactionId,
+            transactionId: serverTransactionId,
             settings: checkoutSettings,
           });
         } else {
@@ -207,7 +229,7 @@ export function CheckoutView({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Pro · $40/mo
+                  Pro · $29/mo
                 </button>
                 <button
                   type="button"
@@ -228,11 +250,11 @@ export function CheckoutView({
               <div className="flex flex-wrap items-baseline gap-2">
                 {isProPlan && (
                   <span className="text-base font-medium text-slate-400 line-through tabular-nums">
-                    $50.00
+                    $49.00
                   </span>
                 )}
                 <span className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 tabular-nums">
-                  {isProPlan ? '$40.00' : '$5.00'}
+                  {isProPlan ? '$29.00' : '$5.00'}
                 </span>
                 <span className="text-sm font-medium text-slate-500">
                   {isProPlan ? '/ month' : 'one-time · 15 cleans'}
@@ -351,7 +373,7 @@ export function CheckoutView({
                     },
                     {
                       label: 'VITE_PADDLE_PRO_PRICE_ID',
-                      hint: 'Live $40/mo Pro Price ID (pri_...)',
+                      hint: 'Live $29/mo Pro Price ID (pri_...)',
                       ok: billingConfig.checks.proPriceId.configured,
                     },
                     {
@@ -385,7 +407,7 @@ export function CheckoutView({
                 <p className="text-[11px] leading-relaxed text-slate-600">
                   Also approve your live domain in Paddle Live → Checkout → Website Approval and point your Live Webhook to{' '}
                   <span className="font-mono font-semibold text-blue-700">
-                    {window.location.origin}/api/billing/webhook
+                    {PRODUCTION_BASE_URL}/api/billing/webhook
                   </span>
                   .
                 </p>

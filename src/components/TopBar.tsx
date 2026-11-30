@@ -100,7 +100,7 @@ export function TopBar({
               type="button"
               onClick={() =>
                 onOpenPaywall(
-                  'Upgrade to DocuCleanse Pro ($40/mo) for unlimited rows, multi-tab XLSX workbooks, and Pre-Audit PDF reports.'
+                  'Upgrade to DocuCleanse Pro ($29/mo) for unlimited rows, multi-tab XLSX workbooks, and Pre-Audit PDF reports.'
                 )
               }
               className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-gradient-to-r from-violet-900 to-indigo-950 hover:from-violet-800 hover:to-indigo-900 px-3 py-1.5 text-xs font-semibold text-amber-300 shadow-xs transition-all whitespace-nowrap shrink-0 cursor-pointer"

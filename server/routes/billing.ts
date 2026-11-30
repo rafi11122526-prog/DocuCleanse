@@ -17,10 +17,21 @@ import {
 export const billingRouter = express.Router();
 
 const PADDLE_LIVE_API_BASE = 'https://api.paddle.com';
+const PRODUCTION_BASE_URL = 'https://docucleans.com';
+
+// Public, browser-safe Paddle Live catalog identifiers (env vars always take precedence).
+// Private server secrets (PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET) are NEVER stored in code.
+const PUBLIC_PADDLE_LIVE_CLIENT_TOKEN = 'live_34e16e01b14989e1468f5467513';
+const PUBLIC_PADDLE_LIVE_PRO_PRICE_ID = 'pri_01m8p6f54j4ffx47m8sprx9nnb';
+const PUBLIC_PADDLE_LIVE_TOKEN_PACK_PRICE_ID = 'pri_01m8p6srwrqrmwqsqv3n4tmjxw';
+
+function cleanEnvValue(value: string | undefined): string {
+  if (!value) return '';
+  return value.trim().replace(/^['"‘’“”]+|['"‘’“”]+$/g, '').trim();
+}
 
 function isConfiguredValue(value: string | undefined): boolean {
-  if (!value) return false;
-  const trimmed = value.trim();
+  const trimmed = cleanEnvValue(value);
   if (!trimmed) return false;
   return !/placeholder|your_server_api_key|your_client_token|my_app_url/i.test(trimmed);
 }
@@ -39,28 +50,24 @@ interface LivePaddleConfigStatus {
 }
 
 function getLivePaddleConfig(): LivePaddleConfigStatus {
-  const rawApiKey = (process.env.PADDLE_API_KEY || '').trim();
+  const rawApiKey = cleanEnvValue(process.env.PADDLE_API_KEY);
   const apiKeyIsSandbox = rawApiKey.startsWith('pdl_sdbx_');
   const apiKey =
     isConfiguredValue(rawApiKey) && !apiKeyIsSandbox && rawApiKey.startsWith('pdl_live_')
       ? rawApiKey
       : null;
 
-  const rawWebhookSecret = (
-    process.env.PADDLE_WEBHOOK_SECRET ||
-    process.env.PADDLE_WEBHOOK_SECRET_KEY ||
-    ''
-  ).trim();
+  const rawWebhookSecret = cleanEnvValue(
+    process.env.PADDLE_WEBHOOK_SECRET || process.env.PADDLE_WEBHOOK_SECRET_KEY
+  );
   const webhookSecret =
     isConfiguredValue(rawWebhookSecret) && /^(?:pdl_)?ntfset_\S{8,}$/.test(rawWebhookSecret)
       ? rawWebhookSecret
       : null;
 
-  const rawClientToken = (
-    process.env.VITE_PADDLE_CLIENT_TOKEN ||
-    process.env.PADDLE_CLIENT_TOKEN ||
-    ''
-  ).trim();
+  const rawClientToken =
+    cleanEnvValue(process.env.VITE_PADDLE_CLIENT_TOKEN || process.env.PADDLE_CLIENT_TOKEN) ||
+    PUBLIC_PADDLE_LIVE_CLIENT_TOKEN;
   const clientTokenIsSandbox = rawClientToken.startsWith('test_');
   const clientToken =
     isConfiguredValue(rawClientToken) &&
@@ -69,21 +76,18 @@ function getLivePaddleConfig(): LivePaddleConfigStatus {
       ? rawClientToken
       : null;
 
-  const rawProPrice = (
-    process.env.VITE_PADDLE_PRO_PRICE_ID ||
-    process.env.PADDLE_PRO_PRICE_ID ||
-    ''
-  ).trim();
+  const rawProPrice =
+    cleanEnvValue(process.env.VITE_PADDLE_PRO_PRICE_ID || process.env.PADDLE_PRO_PRICE_ID) ||
+    PUBLIC_PADDLE_LIVE_PRO_PRICE_ID;
   const proPriceId =
     isConfiguredValue(rawProPrice) && /^pri_[a-zA-Z0-9]{16,}$/.test(rawProPrice)
       ? rawProPrice
       : null;
 
-  const rawTokenPackPrice = (
-    process.env.VITE_PADDLE_TOKEN_PACK_PRICE_ID ||
-    process.env.PADDLE_TOKEN_PACK_PRICE_ID ||
-    ''
-  ).trim();
+  const rawTokenPackPrice =
+    cleanEnvValue(
+      process.env.VITE_PADDLE_TOKEN_PACK_PRICE_ID || process.env.PADDLE_TOKEN_PACK_PRICE_ID
+    ) || PUBLIC_PADDLE_LIVE_TOKEN_PACK_PRICE_ID;
   const tokenPackPriceId =
     isConfiguredValue(rawTokenPackPrice) && /^pri_[a-zA-Z0-9]{16,}$/.test(rawTokenPackPrice)
       ? rawTokenPackPrice
@@ -110,13 +114,14 @@ function getLivePaddleConfig(): LivePaddleConfigStatus {
     );
   }
   if (!proPriceId) {
-    missingConfig.push('VITE_PADDLE_PRO_PRICE_ID (Live $40/mo Pro Price ID starting with pri_)');
+    missingConfig.push('VITE_PADDLE_PRO_PRICE_ID (Live $29/mo Pro Price ID starting with pri_)');
   }
   if (!tokenPackPriceId) {
     missingConfig.push('VITE_PADDLE_TOKEN_PACK_PRICE_ID (Live $5 Token Pack Price ID starting with pri_)');
   }
 
-  const checkoutReady = Boolean(apiKey && clientToken && (proPriceId || tokenPackPriceId));
+  // Browser Paddle.js live checkout can open as soon as the live client token & live price IDs are ready.
+  const checkoutReady = Boolean(clientToken && (proPriceId || tokenPackPriceId));
   const isFullyConfigured = Boolean(
     apiKey && webhookSecret && clientToken && proPriceId && tokenPackPriceId
   );
@@ -180,9 +185,10 @@ function verifyPaddleSignature(
   });
 }
 
-function resolveCheckoutUrl(req: express.Request): string | undefined {
+function resolveCheckoutUrl(req: express.Request): string {
   const candidates = [
     process.env.PADDLE_CHECKOUT_URL,
+    PRODUCTION_BASE_URL,
     req.get('origin'),
     process.env.APP_URL,
     req.get('x-forwarded-host')
@@ -192,7 +198,7 @@ function resolveCheckoutUrl(req: express.Request): string | undefined {
 
   for (const candidate of candidates) {
     if (!candidate) continue;
-    const trimmed = candidate.trim();
+    const trimmed = cleanEnvValue(candidate);
     if (!trimmed || /^MY_APP_URL$/i.test(trimmed)) continue;
     try {
       const parsed = new URL(trimmed);
@@ -203,24 +209,26 @@ function resolveCheckoutUrl(req: express.Request): string | undefined {
       // Ignore malformed URL candidate
     }
   }
-  return undefined;
+  return PRODUCTION_BASE_URL;
 }
 
 /**
  * Public, non-secret Live Billing configuration & readiness status.
- * Never returns private secrets (PADDLE_API_KEY / PADDLE_WEBHOOK_SECRET_KEY).
+ * Never returns private secrets (PADDLE_API_KEY / PADDLE_WEBHOOK_SECRET).
  */
 billingRouter.get('/config', (_req, res) => {
   const cfg = getLivePaddleConfig();
   res.json({
     environment: 'production' as const,
     liveMode: true,
+    baseUrl: PRODUCTION_BASE_URL,
     isConfigured: cfg.isFullyConfigured,
     checkoutReady: cfg.checkoutReady,
     clientToken: cfg.clientToken,
     proPriceId: cfg.proPriceId,
     tokenPackPriceId: cfg.tokenPackPriceId,
     webhookPath: '/api/billing/webhook',
+    webhookUrl: `${PRODUCTION_BASE_URL}/api/billing/webhook`,
     checks: {
       apiKey: {
         configured: Boolean(cfg.apiKey),
@@ -261,7 +269,7 @@ billingRouter.post('/checkout', async (req, res) => {
 
   const cfg = getLivePaddleConfig();
   const priceId = plan === 'pro' ? cfg.proPriceId : cfg.tokenPackPriceId;
-  const amountCents = plan === 'pro' ? 4000 : 500;
+  const amountCents = plan === 'pro' ? 2900 : 500;
   const checkoutUrl = resolveCheckoutUrl(req);
 
   if (!cfg.apiKey || !cfg.clientToken || !priceId) {
@@ -505,7 +513,7 @@ billingRouter.post('/verify-checkout', async (req, res) => {
         rawTotal !== undefined && rawTotal !== null && !Number.isNaN(Number(rawTotal))
           ? Number(rawTotal)
           : verifiedTier === 'pro'
-          ? 4000
+          ? 2900
           : 500;
 
       const resolvedUser = txn.custom_data?.userId || txn.custom_data?.user_id || userId;
@@ -531,7 +539,7 @@ billingRouter.post('/verify-checkout', async (req, res) => {
         verified: true,
         message:
           verifiedTier === 'pro'
-            ? 'Payment verified via Paddle Live! DocuCleanse Pro ($40/mo) is now active.'
+            ? 'Payment verified via Paddle Live! DocuCleanse Pro ($29/mo) is now active.'
             : 'Payment verified via Paddle Live! 15 Pro file clean tokens have been added.',
         quota,
       });
@@ -573,7 +581,7 @@ billingRouter.post('/verify-checkout', async (req, res) => {
       eventType: 'subscription.activated',
       tier: 'pro',
       tokensToAdd: 0,
-      amountCents: 4000,
+      amountCents: 2900,
       externalEventId: `live_sub_${targetId}`,
       payload: {
         mode: 'live_verified_api',
@@ -586,7 +594,7 @@ billingRouter.post('/verify-checkout', async (req, res) => {
     res.json({
       ok: true,
       verified: true,
-      message: 'Subscription verified via Paddle Live! DocuCleanse Pro ($40/mo) is now active.',
+      message: 'Subscription verified via Paddle Live! DocuCleanse Pro ($29/mo) is now active.',
       quota,
     });
   } catch (err) {
@@ -703,7 +711,7 @@ function handlePaddleWebhook(req: express.Request, res: express.Response): void 
       ? Number(rawTotal)
       : isTokenPack
       ? 500
-      : 4000;
+      : 2900;
 
   const externalEventId =
     event?.event_id || (event?.data?.id ? `wh_${eventType}_${event.data.id}` : undefined);
