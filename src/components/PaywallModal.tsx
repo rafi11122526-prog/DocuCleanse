@@ -45,6 +45,7 @@ export function PaywallModal({
   const [activeCheckoutPlan, setActiveCheckoutPlan] = useState<'pro' | 'token_pack' | null>(null);
   const [checkoutLoaded, setCheckoutLoaded] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [checkoutErrorCode, setCheckoutErrorCode] = useState<string | null>(null);
   const [verifyingPayment, setVerifyingPayment] = useState(false);
 
   const paddleRef = useRef<Paddle | null>(paddle);
@@ -115,11 +116,13 @@ export function PaywallModal({
         environment: 'production',
         token: liveToken,
         eventCallback: (event) => {
+          const rawEvent = event as unknown as Record<string, unknown>;
           const eventName = String(event.name || '');
 
           if (eventName === 'checkout.loaded') {
             setCheckoutLoaded(true);
             setCheckoutError(null);
+            setCheckoutErrorCode(null);
             return;
           }
 
@@ -146,23 +149,51 @@ export function PaywallModal({
             return;
           }
 
-          const rawEvent = event as unknown as Record<string, unknown>;
-          if (
+          const nestedErr =
+            rawEvent.error && typeof rawEvent.error === 'object'
+              ? (rawEvent.error as Record<string, unknown>)
+              : null;
+          const nestedData =
+            rawEvent.data && typeof rawEvent.data === 'object'
+              ? (rawEvent.data as Record<string, unknown>)
+              : null;
+          const isPaddleErrorEvent =
             eventName === 'checkout.error' ||
             eventName === 'checkout.failed' ||
             eventName === 'checkout.payment.error' ||
+            eventName === 'checkout.warning' ||
             eventName.includes('error') ||
             Boolean(rawEvent.error) ||
-            Boolean(event.code)
-          ) {
-            const detail =
-              typeof (event as { detail?: unknown }).detail === 'string'
-                ? (event as { detail?: string }).detail
-                : undefined;
-            setCheckoutError(
-              detail ||
-                'Paddle Live Checkout reported an error. Ensure this domain is approved in your Paddle Live dashboard.'
+            Boolean(event.code);
+
+          if (isPaddleErrorEvent) {
+            const errCode = String(
+              event.code ||
+                nestedErr?.code ||
+                nestedData?.code ||
+                eventName ||
+                'paddle_checkout_error'
             );
+            const errDetail =
+              (typeof (event as { detail?: unknown }).detail === 'string'
+                ? (event as { detail?: string }).detail
+                : undefined) ||
+              (typeof nestedErr?.detail === 'string' ? nestedErr.detail : undefined) ||
+              (typeof nestedErr?.message === 'string' ? nestedErr.message : undefined) ||
+              (typeof rawEvent.error === 'string' ? rawEvent.error : undefined) ||
+              (typeof nestedData?.detail === 'string' ? nestedData.detail : undefined) ||
+              'Paddle Live Checkout rejected this request (domain approval or origin mismatch).';
+
+            console.error('[Paddle Checkout Error]', {
+              eventName,
+              code: errCode,
+              message: errDetail,
+              origin: typeof window !== 'undefined' ? window.location.origin : 'unknown',
+              rawEvent,
+            });
+
+            setCheckoutErrorCode(errCode);
+            setCheckoutError(errDetail);
           }
         },
       });
@@ -172,8 +203,34 @@ export function PaywallModal({
         setPaddle(instance);
         return instance;
       }
+
+      console.error('[Paddle Initialize Error]', {
+        code: 'paddle_sdk_unavailable',
+        message: 'Paddle.Initialize returned undefined. Verify network access to cdn.paddle.com.',
+        origin: typeof window !== 'undefined' ? window.location.origin : 'unknown',
+      });
       return null;
-    } catch {
+    } catch (err) {
+      const errObj = err as { code?: unknown; detail?: unknown; message?: unknown } | null;
+      const errCode = String(errObj?.code || 'paddle_initialize_failed');
+      const errMessage =
+        err instanceof Error
+          ? err.message
+          : typeof errObj?.detail === 'string'
+          ? errObj.detail
+          : typeof errObj?.message === 'string'
+          ? errObj.message
+          : 'Failed to initialize Paddle Live SDK.';
+
+      console.error('[Paddle Initialize Error]', {
+        code: errCode,
+        message: errMessage,
+        origin: typeof window !== 'undefined' ? window.location.origin : 'unknown',
+        error: err,
+      });
+
+      setCheckoutErrorCode(errCode);
+      setCheckoutError(errMessage);
       return null;
     }
   }, [loadConfig, verifyAndActivateLiveCheckout]);
@@ -183,6 +240,7 @@ export function PaywallModal({
       setActiveCheckoutPlan(null);
       setCheckoutLoaded(false);
       setCheckoutError(null);
+      setCheckoutErrorCode(null);
       setVerifyingPayment(false);
       return;
     }
@@ -215,6 +273,7 @@ export function PaywallModal({
   const handleLaunchCheckout = (plan: 'pro' | 'token_pack') => {
     setCheckoutLoaded(false);
     setCheckoutError(null);
+    setCheckoutErrorCode(null);
     setActiveCheckoutPlan(plan);
   };
 
@@ -236,6 +295,7 @@ export function PaywallModal({
         billingConfig={billingConfig}
         checkoutLoaded={checkoutLoaded}
         checkoutError={checkoutError}
+        checkoutErrorCode={checkoutErrorCode}
         verifyingPayment={verifyingPayment}
         ensurePaddleInstance={ensurePaddleInstance}
         onSwitchPlan={(nextPlan) => handleLaunchCheckout(nextPlan)}

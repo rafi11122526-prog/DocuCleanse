@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   Crown,
+  ExternalLink,
   Loader2,
   Lock,
   RefreshCw,
@@ -19,6 +20,7 @@ interface CheckoutViewProps {
   billingConfig: LiveBillingConfig | null;
   checkoutLoaded: boolean;
   checkoutError: string | null;
+  checkoutErrorCode: string | null;
   verifyingPayment: boolean;
   ensurePaddleInstance: () => Promise<Paddle | null>;
   onSwitchPlan: (plan: 'pro' | 'token_pack') => void;
@@ -50,6 +52,7 @@ export function CheckoutView({
   billingConfig,
   checkoutLoaded,
   checkoutError,
+  checkoutErrorCode,
   verifyingPayment,
   ensurePaddleInstance,
   onSwitchPlan,
@@ -57,12 +60,19 @@ export function CheckoutView({
 }: CheckoutViewProps) {
   const [initializingFrame, setInitializingFrame] = useState(true);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [localErrorCode, setLocalErrorCode] = useState<string | null>(null);
+  const [suggestedCheckoutUrl, setSuggestedCheckoutUrl] = useState<string | null>(null);
   const [retryCounter, setRetryCounter] = useState(0);
   const paddleInstanceRef = useRef<Paddle | null>(null);
+  const checkoutLoadedRef = useRef(checkoutLoaded);
+  checkoutLoadedRef.current = checkoutLoaded;
+  const checkoutErrorRef = useRef(checkoutError);
+  checkoutErrorRef.current = checkoutError;
 
   const envProPriceId = cleanClientEnv(import.meta.env.VITE_PADDLE_PRO_PRICE_ID);
   const envTokenPackPriceId = cleanClientEnv(import.meta.env.VITE_PADDLE_TOKEN_PACK_PRICE_ID);
 
+  // Guaranteed Live Price IDs: pri_01m8p6f54j4ffx47m8sprx9nnb ($29/mo) & pri_01m8p6srwrqrmwqsqv3n4tmjxw ($5 pack)
   const selectedPriceId =
     plan === 'pro'
       ? billingConfig?.proPriceId ||
@@ -75,10 +85,23 @@ export function CheckoutView({
           : PUBLIC_PADDLE_LIVE_TOKEN_PACK_PRICE_ID);
 
   const isPlanReady = Boolean(selectedPriceId);
+  const currentHost =
+    typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
+  const currentOrigin =
+    typeof window !== 'undefined' ? window.location.origin : PRODUCTION_BASE_URL;
+  const isPreviewOrigin =
+    Boolean(currentHost) &&
+    currentHost !== 'docucleans.com' &&
+    currentHost !== 'www.docucleans.com';
 
   useEffect(() => {
     let cancelled = false;
+    let loadTimeoutId: number | undefined;
+    let watchdogTimeoutId: number | undefined;
+
     setLocalError(null);
+    setLocalErrorCode(null);
+    setSuggestedCheckoutUrl(null);
 
     if (!isPlanReady || !selectedPriceId) {
       setInitializingFrame(false);
@@ -96,18 +119,61 @@ export function CheckoutView({
             const session = await createCheckoutSession({ plan, provider: 'paddle' });
             if (cancelled) return;
             serverTransactionId = session.transactionId;
-          } catch {
+            if (session.suggestedCheckoutUrl) {
+              setSuggestedCheckoutUrl(session.suggestedCheckoutUrl);
+            }
+          } catch (sessionErr) {
+            console.error('[Paddle Checkout Session Error]', {
+              code: 'checkout_session_create_failed',
+              message:
+                sessionErr instanceof Error ? sessionErr.message : String(sessionErr),
+              plan,
+              priceId: selectedPriceId,
+              origin: currentOrigin,
+            });
             // Fall through cleanly to direct live Paddle.js items checkout
           }
         }
 
         // 2. Initialize Paddle.js strictly in production environment with live client token
-        const instance = await ensurePaddleInstance();
+        let instance: Paddle | null = null;
+        try {
+          instance = await ensurePaddleInstance();
+        } catch (initErr) {
+          const initCode = String(
+            (initErr as { code?: unknown } | null)?.code || 'paddle_initialize_exception'
+          );
+          const initMsg =
+            initErr instanceof Error
+              ? initErr.message
+              : 'Failed to initialize Paddle Live Checkout SDK.';
+          console.error('[Paddle Initialize Exception]', {
+            code: initCode,
+            message: initMsg,
+            priceId: selectedPriceId,
+            origin: currentOrigin,
+            error: initErr,
+          });
+          if (!cancelled) {
+            setLocalErrorCode(initCode);
+            setLocalError(initMsg);
+            setInitializingFrame(false);
+          }
+          return;
+        }
+
         if (cancelled) return;
         if (!instance) {
-          setLocalError(
-            'Unable to initialize Paddle Live Checkout SDK. Please refresh and try again.'
-          );
+          const sdkMsg =
+            'Unable to initialize Paddle Live Checkout SDK. Please open checkout directly on https://docucleans.com.';
+          console.error('[Paddle Checkout Error]', {
+            code: 'paddle_instance_null',
+            message: sdkMsg,
+            priceId: selectedPriceId,
+            origin: currentOrigin,
+          });
+          setLocalErrorCode('paddle_instance_null');
+          setLocalError(sdkMsg);
           setInitializingFrame(false);
           return;
         }
@@ -129,35 +195,94 @@ export function CheckoutView({
           successUrl: PRODUCTION_BASE_URL,
         };
 
-        if (serverTransactionId) {
-          instance.Checkout.open({
-            transactionId: serverTransactionId,
-            settings: checkoutSettings,
-          });
-        } else {
-          instance.Checkout.open({
-            items: [{ priceId: selectedPriceId, quantity: 1 }],
-            customData: {
-              userId,
-              plan,
-            },
-            settings: checkoutSettings,
-          });
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setLocalError(
-            err instanceof Error
-              ? err.message
-              : 'Unable to connect to Paddle Live Checkout. Verify your live Paddle account settings.'
+        // 3. Wrap Paddle.Checkout.open in a dedicated try/catch so rejections never crash the modal
+        try {
+          if (serverTransactionId) {
+            instance.Checkout.open({
+              transactionId: serverTransactionId,
+              settings: checkoutSettings,
+            });
+          } else {
+            instance.Checkout.open({
+              items: [{ priceId: selectedPriceId, quantity: 1 }],
+              customData: {
+                userId,
+                plan,
+              },
+              settings: checkoutSettings,
+            });
+          }
+        } catch (openErr) {
+          const openCode = String(
+            (openErr as { code?: unknown } | null)?.code || 'paddle_checkout_open_failed'
           );
+          const openMsg =
+            openErr instanceof Error
+              ? openErr.message
+              : 'Paddle Live Checkout rejected the request for this origin.';
+          console.error('[Paddle Checkout.open Error]', {
+            code: openCode,
+            message: openMsg,
+            plan,
+            priceId: selectedPriceId,
+            origin: currentOrigin,
+            error: openErr,
+          });
+          if (!cancelled) {
+            setLocalErrorCode(openCode);
+            setLocalError(openMsg);
+            setInitializingFrame(false);
+          }
+          return;
+        }
+
+        // 4. Watchdog: if Paddle silently shows "Something went wrong" inside the iframe
+        // without firing checkout.loaded (common on unapproved preview origins), show clean fallback.
+        watchdogTimeoutId = window.setTimeout(() => {
+          if (cancelled || checkoutLoadedRef.current || checkoutErrorRef.current) return;
+          const fallbackCode = isPreviewOrigin
+            ? 'preview_domain_not_approved'
+            : 'checkout_frame_timeout';
+          const fallbackMsg = isPreviewOrigin
+            ? `Paddle Live Checkout is locked to your approved production domain (${PRODUCTION_BASE_URL}) and rejected the preview host (${currentOrigin}).`
+            : 'Paddle Live Checkout did not finish loading. Verify that docucleans.com is approved under Paddle Live → Checkout → Website Approval.';
+          console.error('[Paddle Checkout Rejection / Timeout]', {
+            code: fallbackCode,
+            message: fallbackMsg,
+            plan,
+            priceId: selectedPriceId,
+            origin: currentOrigin,
+          });
+          setLocalErrorCode(fallbackCode);
+          setLocalError(fallbackMsg);
+          setInitializingFrame(false);
+        }, 5000);
+      } catch (err) {
+        const errCode = String(
+          (err as { code?: unknown } | null)?.code || 'paddle_checkout_unexpected_error'
+        );
+        const errMsg =
+          err instanceof Error
+            ? err.message
+            : 'Unable to connect to Paddle Live Checkout. Verify your live Paddle account settings.';
+        console.error('[Paddle Checkout Unexpected Error]', {
+          code: errCode,
+          message: errMsg,
+          plan,
+          priceId: selectedPriceId,
+          origin: currentOrigin,
+          error: err,
+        });
+        if (!cancelled) {
+          setLocalErrorCode(errCode);
+          setLocalError(errMsg);
           setInitializingFrame(false);
         }
       } finally {
         if (!cancelled) {
-          window.setTimeout(() => {
+          loadTimeoutId = window.setTimeout(() => {
             if (!cancelled) setInitializingFrame(false);
-          }, 1200);
+          }, 1500);
         }
       }
     };
@@ -166,19 +291,48 @@ export function CheckoutView({
 
     return () => {
       cancelled = true;
+      if (loadTimeoutId) window.clearTimeout(loadTimeoutId);
+      if (watchdogTimeoutId) window.clearTimeout(watchdogTimeoutId);
       try {
         paddleInstanceRef.current?.Checkout.close();
       } catch {
         // Ignore close errors during unmount
       }
     };
-  }, [billingConfig, isPlanReady, selectedPriceId, ensurePaddleInstance, plan, userId, retryCounter]);
+  }, [
+    billingConfig,
+    isPlanReady,
+    selectedPriceId,
+    ensurePaddleInstance,
+    plan,
+    userId,
+    retryCounter,
+    isPreviewOrigin,
+    currentOrigin,
+  ]);
 
   useEffect(() => {
     if (checkoutLoaded || checkoutError) {
       setInitializingFrame(false);
     }
   }, [checkoutLoaded, checkoutError]);
+
+  const combinedError = checkoutError || localError;
+  const combinedErrorCode = checkoutErrorCode || localErrorCode;
+
+  // Clear Paddle's raw iframe whenever an error occurs so its raw "Something went wrong" screen is hidden
+  useEffect(() => {
+    if (!combinedError) return;
+    try {
+      paddleInstanceRef.current?.Checkout.close();
+    } catch {
+      // Ignore close errors
+    }
+    const container = document.getElementById('paddle-checkout-container');
+    if (container) {
+      container.innerHTML = '';
+    }
+  }, [combinedError]);
 
   const handleReturnToWorkspace = () => {
     try {
@@ -190,7 +344,11 @@ export function CheckoutView({
   };
 
   const isProPlan = plan === 'pro';
-  const combinedError = checkoutError || localError;
+  const directCheckoutHref =
+    suggestedCheckoutUrl ||
+    `${PRODUCTION_BASE_URL}/?checkout=${encodeURIComponent(plan)}&priceId=${encodeURIComponent(
+      selectedPriceId
+    )}`;
 
   return (
     <div
@@ -431,20 +589,69 @@ export function CheckoutView({
 
                 <div
                   id="paddle-checkout-container"
-                  className="paddle-checkout-container w-full min-h-[460px]"
+                  className={`paddle-checkout-container w-full ${
+                    combinedError ? 'hidden' : 'min-h-[460px]'
+                  }`}
                 />
 
                 {combinedError && (
-                  <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-xs text-rose-700 space-y-3">
-                    <p className="font-semibold leading-relaxed">{combinedError}</p>
-                    <button
-                      type="button"
-                      onClick={() => setRetryCounter((n) => n + 1)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-rose-300 bg-white hover:bg-rose-100 px-3.5 py-1.5 text-xs font-semibold text-rose-700 transition-colors cursor-pointer"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      <span>Retry Live Checkout</span>
-                    </button>
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/90 p-6 space-y-4">
+                    <div className="flex items-start gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-amber-700">
+                        <AlertTriangle className="h-5 w-5" />
+                      </div>
+                      <div className="space-y-1.5 min-w-0">
+                        <h3 className="text-sm font-bold text-slate-900">
+                          {isPreviewOrigin
+                            ? 'Live Checkout Runs on Your Approved Production Domain'
+                            : 'Paddle Live Checkout Could Not Open Inline'}
+                        </h3>
+                        <p className="text-xs leading-relaxed text-slate-600">
+                          {combinedError}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 space-y-1.5 text-[11px] text-slate-600">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-700">Selected Live Price ID</span>
+                        <span className="font-mono font-semibold text-slate-900">
+                          {selectedPriceId}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-700">Approved Live Domain</span>
+                        <span className="font-mono font-semibold text-blue-700">
+                          {PRODUCTION_BASE_URL}
+                        </span>
+                      </div>
+                      {combinedErrorCode && (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-700">Paddle Status Code</span>
+                          <span className="font-mono text-rose-700">{combinedErrorCode}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                      <a
+                        href={directCheckoutHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 rounded-full bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors"
+                      >
+                        <span>Continue on docucleans.com</span>
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setRetryCounter((n) => n + 1)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white hover:bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        <span>Retry Inline Checkout</span>
+                      </button>
+                    </div>
                   </div>
                 )}
               </>
