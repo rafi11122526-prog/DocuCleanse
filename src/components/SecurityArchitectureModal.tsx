@@ -18,7 +18,7 @@ interface SecurityArchitectureModalProps {
   onClose: () => void;
 }
 
-const ARCHITECTURE_BRIEF_TEXT = `DOCUCLEANSE — SECURITY & COMPLIANCE BRIEF (RAFI DIGITAL STUDIO)
+const ARCHITECTURE_BRIEF_TEXT = `DOCUCLEANSE — SECURITY & COMPLIANCE BRIEF (MIND CRAFT STUDIO)
 ----------------------------------------------------------------------
 1. Ephemeral In-Memory RAM Processing
    - All incoming CSV, XLSX, PDF, and image uploads are ingested strictly via in-memory RAM buffers (multer.memoryStorage()).
@@ -101,7 +101,7 @@ export function SecurityArchitectureModal({
                 Security &amp; Compliance Brief
               </h2>
               <p className="mt-0.5 text-xs text-slate-600">
-                Rafi Digital Studio · Volatile RAM Processing, SHA-256 Source Integrity &amp; Zero LLM Training
+                Mind Craft Studio · Volatile RAM Processing, SHA-256 Source Integrity &amp; Zero LLM Training
               </p>
             </div>
           </div>
@@ -206,7 +206,7 @@ export function SecurityArchitectureModal({
                   Pre-Audit Processing Report
                 </strong>{' '}
                 embeds the verbatim 64-character SHA-256 digest, UTC timestamp, row checksums, and
-                Rafi Digital Studio executive sign-off block.
+                Mind Craft Studio executive sign-off block.
               </li>
               <li>
                 Billing &amp; PCI-DSS card handling is delegated exclusively to{' '}
@@ -238,7 +238,7 @@ export function SecurityArchitectureModal({
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-6 py-3.5">
           <span className="text-[11px] text-slate-500">
-            Rafi Digital Studio · Security Contact: ru2275353@gmail.com
+            Mind Craft Studio · Security Contact: ru2275353@gmail.com
           </span>
           <div className="flex items-center gap-2.5">
             <button

@@ -64,7 +64,7 @@ export function TopBar({
           <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm min-w-0">
             <span className="font-display font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
               DocuCleanse <span className="text-slate-300 font-normal">|</span>{' '}
-              <span className="text-slate-600 font-semibold">Rafi Digital Studio</span>
+              <span className="text-slate-600 font-semibold">Mind Craft Studio</span>
             </span>
             <span className="hidden md:inline text-slate-300" aria-hidden="true">
               /

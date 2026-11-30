@@ -14,7 +14,7 @@ export function Hero({ isPro, onLoadSample65, onLoadFreeSample }: HeroProps) {
     >
       <div className="relative z-10 max-w-4xl space-y-5">
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">
-          <span className="text-blue-600">DocuCleanse by Rafi Digital Studio</span>
+          <span className="text-blue-600">DocuCleanse by Mind Craft Studio</span>
           <span aria-hidden="true" className="text-slate-300">·</span>
           <span>Automated Financial Data Hygiene</span>
         </div>

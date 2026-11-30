@@ -2284,7 +2284,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
                 <span aria-hidden="true" className="text-slate-300">
                   ·
                 </span>
-                <span className="font-semibold text-slate-700">Rafi Digital Studio</span>
+                <span className="font-semibold text-slate-700">Mind Craft Studio</span>
                 <span aria-hidden="true" className="text-slate-300">
                   ·
                 </span>
@@ -2383,7 +2383,7 @@ export function DataVisualizer({ job, excludedRowIndices }: DataVisualizerProps)
               </div>
             )}
             <span className="text-slate-500">
-              Ephemeral RAM Processing · Pre-Audit Ready · Rafi Digital Studio
+              Ephemeral RAM Processing · Pre-Audit Ready · Mind Craft Studio
             </span>
           </div>
         </div>

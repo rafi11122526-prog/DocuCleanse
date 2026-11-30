@@ -618,7 +618,7 @@ export async function generateXlsxBuffer(job: CleanJobRecord): Promise<Buffer> {
   } = synced;
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Rafi Digital Studio — DocuCleanse Enterprise';
+  wb.creator = 'Mind Craft Studio — DocuCleanse Enterprise';
   wb.created = new Date();
   wb.modified = new Date();
   // Ensure Tab 1 ("Executive_Dashboard") opens as the active visible tab
@@ -1547,7 +1547,7 @@ export async function generateXlsxBuffer(job: CleanJobRecord): Promise<Buffer> {
   };
 
   const certEntries: CertEntry[] = [
-    { label: 'Issuing Authority', value: 'Rafi Digital Studio — DocuCleanse Enterprise' },
+    { label: 'Issuing Authority', value: 'Mind Craft Studio — DocuCleanse Enterprise' },
     {
       label: 'Enterprise Privacy Shield',
       value: 'Ephemeral RAM Processing · Zero Permanent Data Storage · GDPR & Pre-Audit Ready',
@@ -1879,7 +1879,7 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
       margin: 44,
       info: {
         Title: `Pre-Audit Processing Report — ${job.fileName}`,
-        Author: 'Rafi Digital Studio — DocuCleanse Enterprise',
+        Author: 'Mind Craft Studio — DocuCleanse Enterprise',
         Subject: `SHA-256: ${meta.fileHashSha256}`,
       },
     });
@@ -1898,7 +1898,7 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
       .fillColor('#F2DC92')
       .font('Helvetica-Bold')
       .fontSize(8)
-      .text('RAFI DIGITAL STUDIO  |  DOCUCLEANSE INSTITUTIONAL ASSURANCE', 58, bannerTop + 12, {
+      .text('MIND CRAFT STUDIO  |  DOCUCLEANSE INSTITUTIONAL ASSURANCE', 58, bannerTop + 12, {
         characterSpacing: 1.0,
       });
 
@@ -2223,7 +2223,7 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
       doc.moveDown(0.15);
     }
 
-    // Pre-Audit Processing Summary & Executive Sign-Off Block for Rafi Digital Studio
+    // Pre-Audit Processing Summary & Executive Sign-Off Block for Mind Craft Studio
     if (doc.y > 610) {
       doc.addPage();
     } else {
@@ -2252,12 +2252,12 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
         { width: 496, lineGap: 2 }
       );
 
-    // Left Signature Line: Rafi Digital Studio
+    // Left Signature Line: Mind Craft Studio
     doc
       .fillColor('#2A0840')
       .font('Helvetica-Oblique')
       .fontSize(12)
-      .text('Rafi Digital Studio', 58, sigTop + 59);
+      .text('Mind Craft Studio', 58, sigTop + 59);
 
     doc
       .strokeColor('#D9B65B')
@@ -2270,7 +2270,7 @@ export async function generateSummaryPdfBuffer(job: CleanJobRecord): Promise<Buf
       .fillColor('#2A0840')
       .font('Helvetica-Bold')
       .fontSize(8)
-      .text('Authorized Signatory — Rafi Digital Studio', 58, sigTop + 81);
+      .text('Authorized Signatory — Mind Craft Studio', 58, sigTop + 81);
 
     doc
       .fillColor('#6B21A8')

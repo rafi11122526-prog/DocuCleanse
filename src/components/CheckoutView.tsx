@@ -454,7 +454,7 @@ export function CheckoutView({
 
           {/* Branded Sign-off */}
           <div className="border-t border-slate-200 pt-4 flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-500">
-            <span>Rafi Digital Studio • Institutional Assurance</span>
+            <span>Mind Craft Studio • Institutional Assurance</span>
             <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
           </div>
         </aside>

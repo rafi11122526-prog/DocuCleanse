@@ -122,7 +122,7 @@ export function createDefaultFreeQuota(): QuotaSnapshot {
   return {
     userId: DEMO_USER_ID,
     email: 'ru2275353@gmail.com',
-    name: 'Rafi Digital Studio',
+    name: 'Mind Craft Studio',
     plan: 'free',
     freeCleansUsedThisMonth: 0,
     freeCleansLimit: 3,
@@ -1659,7 +1659,7 @@ export async function downloadExportFile(
 
       const certRows = [
         ['Compliance / Reconciliation Field', 'Verified Value'],
-        ['Issuing Authority', 'Rafi Digital Studio — DocuCleanse Enterprise'],
+        ['Issuing Authority', 'Mind Craft Studio — DocuCleanse Enterprise'],
         ['File Hash (SHA-256)', meta?.fileHashSha256 || 'N/A'],
         ['Execution Timestamp (UTC)', meta?.timestampUtc || job.createdAt],
         ['Row Verification Checksum', `${meta?.rowsIngested ?? job.rowCount} Ingested / ${meta?.rowsCleaned ?? job.cleanedRows.length} Cleaned`],

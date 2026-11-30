@@ -155,7 +155,7 @@ export function getOrCreateUser(userId = 'usr_demo_freelancer'): UserRecord {
   db.prepare(
     `INSERT INTO users (id, email, name, plan, token_balance, created_at, updated_at)
      VALUES (?, ?, ?, 'free', 0, ?, ?)`
-  ).run(safeId, defaultEmail, 'Rafi Digital Studio', now, now);
+  ).run(safeId, defaultEmail, 'Mind Craft Studio', now, now);
 
   const created = db
     .prepare('SELECT * FROM users WHERE id = ?')
