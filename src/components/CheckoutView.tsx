@@ -63,6 +63,7 @@ export function CheckoutView({
   const [localErrorCode, setLocalErrorCode] = useState<string | null>(null);
   const [suggestedCheckoutUrl, setSuggestedCheckoutUrl] = useState<string | null>(null);
   const [retryCounter, setRetryCounter] = useState(0);
+  const [forcePreviewInline, setForcePreviewInline] = useState(false);
   const paddleInstanceRef = useRef<Paddle | null>(null);
   const checkoutLoadedRef = useRef(checkoutLoaded);
   checkoutLoadedRef.current = checkoutLoaded;
@@ -104,6 +105,19 @@ export function CheckoutView({
     setSuggestedCheckoutUrl(null);
 
     if (!isPlanReady || !selectedPriceId) {
+      setInitializingFrame(false);
+      return;
+    }
+
+    // On unapproved preview origins (e.g. *.run.app / localhost), initialize Paddle SDK safely
+    // without auto-calling Checkout.open until on docucleans.com or explicitly requested,
+    // avoiding Paddle Live `transaction_checkout_not_enabled` / origin rejection errors.
+    if (isPreviewOrigin && !forcePreviewInline) {
+      void ensurePaddleInstance().catch(() => null);
+      setLocalErrorCode('preview_origin_redirect');
+      setLocalError(
+        `Paddle Live Checkout is configured for your approved production domain (${PRODUCTION_BASE_URL}) and cannot process live card payments from the preview host (${currentOrigin}).`
+      );
       setInitializingFrame(false);
       return;
     }
@@ -307,6 +321,7 @@ export function CheckoutView({
     plan,
     userId,
     retryCounter,
+    forcePreviewInline,
     isPreviewOrigin,
     currentOrigin,
   ]);
@@ -645,11 +660,18 @@ export function CheckoutView({
                       </a>
                       <button
                         type="button"
-                        onClick={() => setRetryCounter((n) => n + 1)}
+                        onClick={() => {
+                          setForcePreviewInline(true);
+                          setRetryCounter((n) => n + 1);
+                        }}
                         className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white hover:bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
                       >
                         <RefreshCw className="h-3.5 w-3.5" />
-                        <span>Retry Inline Checkout</span>
+                        <span>
+                          {isPreviewOrigin && !forcePreviewInline
+                            ? 'Test Inline Checkout Here'
+                            : 'Retry Inline Checkout'}
+                        </span>
                       </button>
                     </div>
                   </div>

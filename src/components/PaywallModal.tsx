@@ -167,14 +167,7 @@ export function PaywallModal({
             Boolean(event.code);
 
           if (isPaddleErrorEvent) {
-            const errCode = String(
-              event.code ||
-                nestedErr?.code ||
-                nestedData?.code ||
-                eventName ||
-                'paddle_checkout_error'
-            );
-            const errDetail =
+            const rawDetail =
               (typeof (event as { detail?: unknown }).detail === 'string'
                 ? (event as { detail?: string }).detail
                 : undefined) ||
@@ -184,16 +177,34 @@ export function PaywallModal({
               (typeof nestedData?.detail === 'string' ? nestedData.detail : undefined) ||
               'Paddle Live Checkout rejected this request (domain approval or origin mismatch).';
 
+            const errCode = String(
+              event.code ||
+                nestedErr?.code ||
+                nestedData?.code ||
+                eventName ||
+                'paddle_checkout_error'
+            );
+
+            const friendlyDetail =
+              rawDetail.includes('transaction_checkout_not_enabled') ||
+              errCode.includes('transaction_checkout_not_enabled')
+                ? 'Paddle Live reported "transaction_checkout_not_enabled". Confirm in vendors.paddle.com that Live Checkout is active on your account, Default Payment Link is set to https://docucleans.com, and your domain is listed under Checkout → Website Approval.'
+                : rawDetail;
+
             console.error('[Paddle Checkout Error]', {
               eventName,
               code: errCode,
-              message: errDetail,
+              message: rawDetail,
               origin: typeof window !== 'undefined' ? window.location.origin : 'unknown',
               rawEvent,
             });
 
-            setCheckoutErrorCode(errCode);
-            setCheckoutError(errDetail);
+            setCheckoutErrorCode(
+              rawDetail.includes('transaction_checkout_not_enabled')
+                ? 'transaction_checkout_not_enabled'
+                : errCode
+            );
+            setCheckoutError(friendlyDetail);
           }
         },
       });
